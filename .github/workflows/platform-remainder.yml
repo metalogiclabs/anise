@@ -1,0 +1,98 @@
+name: Remaining exact-source Python platforms
+on:
+  push:
+    branches: ['qualification/platform-remainder']
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: 1
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+jobs:
+  mac:
+    name: macOS ARM64 exact-source wheel and pytest
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 282
+            source: 0f3b8d475991eb647b2576ea9985a30558945bf8
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.source }}
+      - name: Confirm source and actual architecture
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+          test "$(uname -m)" = "arm64"
+          sh download_test_data.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: aarch64
+          args: --release --out dist --interpreter python3
+          working-directory: anise-py
+      - name: Install built wheel and run repository tests
+        shell: bash
+        run: |
+          set -e
+          python -m pip install numpy pytest
+          python -m pip install --force-reinstall anise-py/dist/*.whl
+          python -m pytest
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mac-arm64-issue-${{ matrix.issue }}
+          path: anise-py/dist/*.whl
+          if-no-files-found: error
+  i686:
+    name: Original Linux i686 ABI with host network
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 282
+            source: 0f3b8d475991eb647b2576ea9985a30558945bf8
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+      - name: Verify source
+        run: test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: x86
+          args: --release --out dist --find-interpreter
+          manylinux: auto
+          docker-options: --network host
+          working-directory: anise-py
+          before-script-linux: |
+            if command -v yum &> /dev/null; then
+              yum install -y perl-core openssl openssl-devel pkgconfig libatomic
+              if [[ ! -d "/usr/lib64" && ! -e "/usr/lib/libatomic.so" ]]; then
+                ln -s /usr/lib/libatomic.so.1 /usr/lib/libatomic.so
+              fi
+            else
+              apt-get update && apt-get install -y libssl-dev openssl pkg-config
+            fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-i686-issue-${{ matrix.issue }}
+          path: anise-py/dist/*.whl
+          if-no-files-found: error
