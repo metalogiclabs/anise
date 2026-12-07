@@ -15,13 +15,15 @@ In each existing issue, indicate intent to contribute if not already assigned. C
 ## Remaining verification boundaries
 
 - [DER full Rust qualification including numerical validation](https://github.com/metalogiclabs/anise/actions/runs/47926164309): SUCCESS.
-- [DAF final exact-source Rust and numerical validation](https://github.com/metalogiclabs/anise/actions/runs/47941100877): pending.
+- [DAF final exact-source Rust and numerical validation](https://github.com/metalogiclabs/anise/actions/runs/47941100877): checks, lint, coverage, debug/release and embedded builds passed; no-default-features and numerical validation pending.
 - [DAF final performance and native regressions](https://github.com/metalogiclabs/anise/actions/runs/47940650543): SUCCESS; upstream native loading performance preserved in measured cases.
 - [DAF final s390x replay](https://github.com/metalogiclabs/anise/actions/runs/47940674901): SUCCESS.
 - [Frame integrated Rust](https://github.com/metalogiclabs/anise/actions/runs/47934776310): check, lint, coverage and tests passed; numerical validation pending.
-- [Exact-source Python wheel execution](https://github.com/metalogiclabs/anise/actions/runs/47941036607): Windows x86/x64 and Linux x86_64 verified for all three (DER Linux from its earlier local-wheel run); Intel macOS DER/DAF verified; frames Intel macOS pending. [ARM64](https://github.com/metalogiclabs/anise/actions/runs/47938434083): frames passed; DER cancelled job selectively restarted; final DAF ARM64 pending in artifact-only matrix. Earlier published-wheel pytest results are superseded.
+- [Exact-source Python wheel execution](https://github.com/metalogiclabs/anise/actions/runs/47941036607): Windows x86/x64 and Linux x86_64 verified for all three (DER Linux from its earlier local-wheel run); Intel macOS verified for all three. [ARM64](https://github.com/metalogiclabs/anise/actions/runs/47938434083): frames passed; DER selectively restarted and running; final DAF ARM64 selectively restarted and queued in artifact-only matrix. Earlier published-wheel pytest results are superseded.
 - [Untouched upstream i686 control](https://github.com/metalogiclabs/anise/actions/runs/47937718143) reproduced the original CentOS 7 metadata failure before compilation; alternate mirrors and host-network retry also failed. No successful i686 wheel is claimed.
-- [Independent Debian i386 runtime qualification](https://github.com/metalogiclabs/anise/actions/runs/47943481812): pending. This alternative cannot establish the original manylinux2014 packaging compatibility floor.
+- [Debian i386 runtime attempt](https://github.com/metalogiclabs/anise/actions/runs/47943481812): failed before compilation due to package repository DNS.
+- [Host-side i686 Rust execution](https://github.com/metalogiclabs/anise/actions/runs/47944760976): DER 10/10 and DAF 6/6 (each includes architecture guard); frames pending.
+- [Original manylinux2014 i686 wheel audit](https://github.com/metalogiclabs/anise/actions/runs/47944863298) and [x86_64 wheel audit](https://github.com/metalogiclabs/anise/actions/runs/47945128984): pending; actual wheel packaging compatibility remains distinct from already-passing runtime regressions.
 - Big-endian execution is QEMU-emulated, not physical hardware.
 
 [Complete evidence and lineage](README.md).
