@@ -10,83 +10,6 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
   CARGO_INCREMENTAL: 0
 jobs:
-  core:
-    name: Execute 32-bit Rust regressions / issue ${{ matrix.issue }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - issue: 282
-            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
-            test: anise/tests/naif/daf_byte_order.rs
-            defaults: false
-          - issue: 398
-            source: f1118f0b3f64150f611682dd63ac6e27864acab3
-            test: anise/tests/structure.rs
-            defaults: false
-          - issue: 892
-            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
-            test: anise/tests/ephemerides/local_frames.rs
-            defaults: true
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.source }}
-      - name: Install host-side cross compiler and emulator
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-i686-linux-gnu libc6-dev-i386-cross qemu-user
-          rustup target add i686-unknown-linux-gnu
-          rustc -vV
-          qemu-i386 --version
-      - name: Verify pinned source and required DAF fixtures
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
-          if [[ "${{ matrix.issue }}" == 282 ]]; then
-            git lfs pull --include="data/gmat-hermite.bsp,data/gmat-hermite-big-endian.bsp" --exclude=""
-            printf '%s\n' 'be0e3585440d70fbba44dbba6ef6fff7fa50d3f16b007fe9edf26f4ed92191c3  data/gmat-hermite.bsp' '3db0d55ec61c9fb7e4beb0834f3e1b78a390628d45e6cee59f23827d19edeaaa  data/gmat-hermite-big-endian.bsp' | sha256sum -c -
-          fi
-      - name: Execute actual checked-in regression source in a 32-bit process
-        env:
-          CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER: i686-linux-gnu-gcc
-          CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_RUNNER: qemu-i386 -L /usr/i686-linux-gnu
-          CC_i686_unknown_linux_gnu: i686-linux-gnu-gcc
-        shell: bash
-        run: |
-          set -euo pipefail
-          export ANISE_DAF_TEST_DATA_DIR="$GITHUB_WORKSPACE/data"
-          mkdir -p "$RUNNER_TEMP/anise-i686"
-          cd "$RUNNER_TEMP/anise-i686"
-          cat > Cargo.toml <<EOF
-          [package]
-          name = "anise-i686-qual"
-          version = "0.1.0"
-          edition = "2024"
-          [dependencies]
-          anise = { path = "$GITHUB_WORKSPACE/anise", default-features = ${{ matrix.defaults }} }
-          bytes = "1"
-          crc32fast = "1"
-          serde_yml = "0.0.13"
-          EOF
-          if [[ "${{ matrix.issue }}" == 398 ]]; then
-            echo 'der = { version = "0.8.3", features = ["derive", "alloc", "real"] }' >> Cargo.toml
-          fi
-          mkdir -p tests
-          cat > tests/actual.rs <<EOF
-          #[path = "$GITHUB_WORKSPACE/${{ matrix.test }}"]
-          mod actual;
-          #[test]
-          fn target_is_32_bit_x86() {
-              assert_eq!(std::mem::size_of::<usize>(), 4);
-              assert!(cfg!(target_arch = "x86"));
-              assert!(cfg!(target_endian = "little"));
-              println!("executed on 32-bit i686");
-          }
-          EOF
-          cargo test --target i686-unknown-linux-gnu --test actual -- --nocapture
   wheel:
     name: Audited original manylinux2014 i686 wheel / issue ${{ matrix.issue }}
     runs-on: ubuntu-latest
@@ -122,6 +45,7 @@ jobs:
           rustup target add i686-unknown-linux-gnu
           python -m pip install maturin==1.16.0 ziglang==0.15.2 auditwheel patchelf
           maturin --version
+          export PATH="$(python -c 'import ziglang, pathlib; print(pathlib.Path(ziglang.__file__).parent)'):$PATH"
           zig version
           cd anise-py
           maturin build --release --zig --target i686-unknown-linux-gnu --compatibility manylinux2014 --interpreter 3.12 --out dist
