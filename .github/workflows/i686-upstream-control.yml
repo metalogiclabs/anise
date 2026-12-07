@@ -1,0 +1,39 @@
+name: Upstream-only Linux i686 control
+on:
+  push:
+    branches: ['qualification/i686-upstream-control']
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: 1
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d677715f3827dddf07f6bf7c64a6c49b6c998621
+      - name: Verify untouched upstream source
+        run: test "$(git rev-parse HEAD)" = "d677715f3827dddf07f6bf7c64a6c49b6c998621"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original i686 build setup on upstream source
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86
+          args: --release --out dist --find-interpreter
+          manylinux: auto
+          working-directory: anise-py
+          before-script-linux: |
+            if command -v yum &> /dev/null; then
+                yum update -y && yum install -y perl-core openssl openssl-devel pkgconfig libatomic
+                if [[ ! -d "/usr/lib64" ]]; then
+                    ln -s /usr/lib/libatomic.so.1 /usr/lib/libatomic.so
+                fi
+            else
+                apt update -y && apt-get install -y libssl-dev openssl pkg-config
+            fi
