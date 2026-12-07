@@ -1,0 +1,78 @@
+name: DAF big-endian qualification
+on:
+  push:
+    branches: ['qualification/daf-s390x']
+permissions:
+  contents: read
+jobs:
+  s390x:
+    name: Execute DAF regressions on emulated big-endian Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+      CARGO_TARGET_S390X_UNKNOWN_LINUX_GNU_LINKER: s390x-linux-gnu-gcc
+      CARGO_TARGET_S390X_UNKNOWN_LINUX_GNU_RUNNER: qemu-s390x -L /usr/s390x-linux-gnu
+      CC_s390x_unknown_linux_gnu: s390x-linux-gnu-gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cross compiler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
+          rustup target add s390x-unknown-linux-gnu
+          rustc --version
+          qemu-s390x --version
+      - name: Fetch and verify upstream SPICE fixtures
+        run: |
+          git lfs pull --include="data/gmat-hermite.bsp,data/gmat-hermite-big-endian.bsp" --exclude=""
+          printf '%s\n' \
+            'be0e3585440d70fbba44dbba6ef6fff7fa50d3f16b007fe9edf26f4ed92191c3  data/gmat-hermite.bsp' \
+            '3db0d55ec61c9fb7e4beb0834f3e1b78a390628d45e6cee59f23827d19edeaaa  data/gmat-hermite-big-endian.bsp' | sha256sum -c -
+      - name: Execute checked-in test source against unchanged ANISE library
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANISE_DAF_TEST_DATA_DIR="$GITHUB_WORKSPACE/data"
+          mkdir -p "$RUNNER_TEMP/daf-qual"
+          cd "$RUNNER_TEMP/daf-qual"
+          cat > Cargo.toml <<EOF
+          [package]
+          name = "daf-big-endian-qualification"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          anise = { path = "$GITHUB_WORKSPACE/anise", default-features = false }
+          crc32fast = "1"
+          [[test]]
+          name = "daf"
+          path = "daf.rs"
+          EOF
+          cat > daf.rs <<EOF
+          #[path = "$GITHUB_WORKSPACE/anise/tests/naif/daf_byte_order.rs"]
+          mod daf_byte_order;
+          #[test]
+          fn executing_on_big_endian() {
+              assert!(cfg!(target_endian = "big"));
+              assert_eq!(u32::from_ne_bytes([1, 2, 3, 4]), 0x01020304);
+              println!("executed on big-endian target");
+          }
+          EOF
+          cargo test --target s390x-unknown-linux-gnu --test daf -- --nocapture
+      - name: Execute actual ANISE CLI on s390x
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p anise-cli --target s390x-unknown-linux-gnu
+          exe="$GITHUB_WORKSPACE/target/s390x-unknown-linux-gnu/debug/anise-cli"
+          mkdir -p "$RUNNER_TEMP/converted"
+          for source in gmat-hermite.bsp gmat-hermite-big-endian.bsp; do
+            if [[ "$source" == *big-endian* ]]; then other=little; original=big; else other=big; original=little; fi
+            qemu-s390x -L /usr/s390x-linux-gnu "$exe" convert-daf "$GITHUB_WORKSPACE/data/$source" "$RUNNER_TEMP/converted/$source.other" "$other"
+            qemu-s390x -L /usr/s390x-linux-gnu "$exe" convert-daf "$RUNNER_TEMP/converted/$source.other" "$RUNNER_TEMP/converted/$source.roundtrip" "$original"
+            cmp "$GITHUB_WORKSPACE/data/$source" "$RUNNER_TEMP/converted/$source.roundtrip"
+            sha256sum "$GITHUB_WORKSPACE/data/$source" "$RUNNER_TEMP/converted/$source.roundtrip"
+          done
