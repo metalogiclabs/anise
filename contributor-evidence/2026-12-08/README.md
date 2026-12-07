@@ -56,3 +56,24 @@ All three initial Linux x86 Python wheel jobs failed while accessing the CentOS 
 The six replacement workflows were accepted and queued or running; the byte-order sdist job passed. No final success claimed. Full owner CI and actual big-endian host execution remain unverified.
 
 GitHub connector settings already allow all actions; installed accounts are heathsanchez and metalogiclabs, not nyx-space. Upstream write requests returned HTTP 403. Upstream submission requires an authorized GitHub user route or upstream-owner authorization; no upstream PR has been confirmed.
+
+
+## Final maintainer-fit follow-up
+
+Production submission heads (still based on upstream `d677715f3827dddf07f6bf7c64a6c49b6c998621`):
+
+| Issue | Source commit | Evidence |
+| --- | --- | --- |
+| #398 | [`f1118f0`](https://github.com/metalogiclabs/anise/commit/f1118f0b3f64150f611682dd63ac6e27864acab3) | [Rust](https://github.com/metalogiclabs/anise/actions/runs/47926164309): check, lint, coverage, complete test job passed; numerical validation in progress. [Replacement Python](https://github.com/metalogiclabs/anise/actions/runs/47930820522). |
+| #282 | [`0f3b8d4`](https://github.com/metalogiclabs/anise/commit/0f3b8d475991eb647b2576ea9985a30558945bf8) | [s390x](https://github.com/metalogiclabs/anise/actions/runs/47934852595): SUCCESS; source `fb51bf2` differs from `0f3b8d4` only by the exact rustfmt whitespace change. [Rust](https://github.com/metalogiclabs/anise/actions/runs/47930796997), [Python](https://github.com/metalogiclabs/anise/actions/runs/47930797049). |
+| #892 | [`66ab52b`](https://github.com/metalogiclabs/anise/commit/66ab52b7315d93efe6b4776780d7af0fc9463e64) | [Rust](https://github.com/metalogiclabs/anise/actions/runs/47934776310), [Python](https://github.com/metalogiclabs/anise/actions/runs/47934776354); qualification tree `7741f295a16681456ee57ef7688df13f55a9a551` differs only in the two workflow files. |
+
+The frame follow-up preserves prior CCSDS writer tokens RTN and TNW, including the existing OPM RCN-to-RTN alias; the RCN and RIC state transformations are equivalent. New explicit frame names preserve rotating/inertial meaning. The tests now inspect emitted tokens and assert semantic equivalence after reading. Python type stubs expose the new members and constructor. These latest frame changes are candidates until exact-source CI completes.
+
+### Big-endian execution — WARRANTED within declared boundary
+
+[Hosted QEMU s390x run](https://github.com/metalogiclabs/anise/actions/runs/47934852595) completed successfully on qualification commit `b63944ac0dc50b257b8ae378a925f1e169d5ab04`. The only difference from the pinned production source `fb51bf29d565bc686a3fca8649288556c851e5ad` is the added workflow. The external harness ran the checked-in DAF tests against the unmodified production library with default features disabled. All five DAF regressions and an explicit big-endian execution guard passed (6/6). Both upstream SPK fixtures matched their LFS SHA-256. The actual ANISE CLI was compiled and executed on s390x, converted each fixture to the opposite byte order and back, and `cmp` and SHA-256 confirmed byte-identical round trips in both directions. This is emulated big-endian Linux, not physical hardware; it does not establish universal numerical validity for all SPK types.
+
+### Remaining qualification
+
+The earlier Rust byte-order lint job rejected one long line. Its exact formatting correction is `0f3b8d4`; the semantic source is unchanged. The manylinux 2.28 i686 job also failed before compilation, inside maturin-action's libatomic installation, because vault.almalinux.org could not resolve. The isolated [final gates run](https://github.com/metalogiclabs/anise/actions/runs/47935248421) verifies exact-source lint for #282 and #892 and attempts i686 wheel builds for all three heads using maintained manylinux 2.34. Neither alternative changes the production workflow or proves glibc 2.17 wheel compatibility. Results pending at this checkpoint. Do not promote the entire matrix to PASS until results are observed. No upstream PR was created; the GitHub integration still lacks external-repository write access.
