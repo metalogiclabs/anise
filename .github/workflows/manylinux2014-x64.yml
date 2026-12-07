@@ -1,0 +1,80 @@
+name: Audited original Linux x86_64 wheel compatibility
+on:
+  push:
+    branches: ['qualification/manylinux2014-x64']
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+jobs:
+  wheel:
+    name: Audited original manylinux2014 x86_64 wheel / issue ${{ matrix.issue }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+            test: anise/tests/naif/daf_byte_order.rs
+            defaults: false
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+            test: anise/tests/structure.rs
+            defaults: false
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+            test: anise/tests/ephemerides/local_frames.rs
+            defaults: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build with official maturin Zig cross-compilation path
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+          rustup target add x86_64-unknown-linux-gnu
+          python -m pip install maturin==1.16.0 ziglang==0.15.2 auditwheel patchelf
+          maturin --version
+          export PATH="$(python -c 'import ziglang, pathlib; print(pathlib.Path(ziglang.__file__).parent)'):$PATH"
+          zig version
+          cd anise-py
+          maturin build --release --zig --target x86_64-unknown-linux-gnu --compatibility manylinux2014 --interpreter 3.12 --out dist
+      - name: Verify wheel platform tag and actual ELF architecture
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib, zipfile, struct
+          wheels = list(pathlib.Path("anise-py/dist").glob("*.whl"))
+          assert len(wheels) == 1, wheels
+          p = wheels[0]
+          assert "cp312-cp312" in p.name
+          assert "manylinux_2_17_x86_64" in p.name or "manylinux2014_x86_64" in p.name, p
+          with zipfile.ZipFile(p) as z:
+              files = [n for n in z.namelist() if n.endswith(".so") and "_anise" in n]
+              assert files, z.namelist()
+              for n in files:
+                  raw = z.read(n)
+                  assert raw[:6] == b"\x7fELF\x02\x01", n
+                  assert struct.unpack_from("<H", raw, 18)[0] == 62, n
+                  print("ELF64 x86_64 verified:", n)
+              meta = [n for n in z.namelist() if n.endswith(".dist-info/WHEEL")]
+              assert len(meta) == 1
+              print(z.read(meta[0]).decode())
+          print(p)
+          PY
+          auditwheel show anise-py/dist/*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manylinux2014-x86_64-issue-${{ matrix.issue }}
+          path: anise-py/dist/*.whl
+          if-no-files-found: error
