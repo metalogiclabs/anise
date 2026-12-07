@@ -1,0 +1,98 @@
+warning: unused field `documentation` in `workspace.package`
+  --> Cargo.toml:11:1
+   |
+11 | documentation = "https://docs.rs/anise/"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.documentation`
+warning: unused field `keywords` in `workspace.package`
+  --> Cargo.toml:13:1
+   |
+13 | keywords = ["attitude", "navigation", "instrument", "spacecraft", "ephemeris"]
+   | ^^^^^^^^
+   |
+help: consider removing the field `workspace.package.keywords`
+warning: unused field `categories` in `workspace.package`
+  --> Cargo.toml:14:1
+   |
+14 | categories = ["science", "simulation"]
+   | ^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.categories`
+warning: unused field `readme` in `workspace.package`
+  --> Cargo.toml:15:1
+   |
+15 | readme = "README.md"
+   | ^^^^^^
+   |
+help: consider removing the field `workspace.package.readme`
+warning: unused field `exclude` in `workspace.package`
+  --> Cargo.toml:17:1
+   |
+17 | exclude = [
+   | ^^^^^^^
+   |
+help: consider removing the field `workspace.package.exclude`
+warning: workspace (manifest) generated 5 warnings
+    Updating crates.io index
+     Locking 2 packages to highest compatible versions
+    Updating der v0.7.10 -> v0.8.3
+    Updating der_derive v0.7.3 -> v0.8.0
+ Downloading crates ...
+  Downloaded inventory v0.3.25
+  Downloaded pyo3-macros v0.29.3
+  Downloaded arc-swap v1.9.5
+  Downloaded pyo3-build-config v0.29.3
+  Downloaded pyo3-ffi v0.29.3
+  Downloaded target-lexicon v0.13.6
+  Downloaded pyo3-log v0.13.5
+  Downloaded pyo3-macros-backend v0.29.3
+  Downloaded numpy v0.29.0
+  Downloaded ndarray v0.17.2
+  Downloaded pyo3 v0.29.3
+   Compiling target-lexicon v0.13.6
+   Compiling matrixmultiply v0.3.11
+    Checking num-complex v0.4.6
+   Compiling pyo3-build-config v0.29.3
+   Compiling pyo3-macros-backend v0.29.3
+   Compiling pyo3-ffi v0.29.3
+   Compiling pyo3 v0.29.3
+    Checking num-integer v0.1.47
+    Checking log v0.4.35
+   Compiling pyo3-macros v0.29.3
+    Checking inventory v0.3.25
+   Compiling rustversion v1.0.23
+    Checking rustls v0.23.48
+    Checking ureq-proto v0.7.2
+    Checking simba v0.10.2
+    Checking num-rational v0.4.2
+   Compiling numpy v0.29.0
+    Checking ureq v3.6.0
+    Checking arc-swap v1.9.5
+   Compiling anise v1.0.0-beta (/workspace/scratch/d8a3366d0861/anise/anise)
+    Checking ndarray v0.17.2
+    Checking nalgebra v0.35.0
+    Checking rustc-hash v2.1.4
+    Checking hifitime v4.3.2
+    Checking pyo3-log v0.13.5
+    Checking hyperdual v1.5.0
+warning: unused dependency `pyo3-log`
+  --> anise/Cargo.toml:30:1
+   |
+30 | pyo3-log = { workspace = true, optional = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `pyo3-log`
+warning: unused dependency `ureq`
+  --> anise/Cargo.toml:67:1
+   |
+67 | / ureq = { version = "3.0.10", default-features = false, optional = true, features = [
+68 | |     "rustls",
+69 | | ] }
+   | |___^
+   |
+help: consider removing the dependency on `ureq`
+warning: `anise` (manifest) generated 2 warnings
+    Finished `dev` profile [unoptimized] target(s) in 3m 46s

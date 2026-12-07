@@ -1,0 +1,15 @@
+[package]
+name = "anise-frame-qualification"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anise = { path = "../anise-frames/anise" }
+bytes = "1"
+serde_json = "1"
+
+
+
+[[test]]
+name = "sana_frames"
+path = "../anise-frames/anise/tests/sana_frames.rs"

@@ -1,0 +1,15 @@
+[package]
+name = "anise-contribution-qualification"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anise = { path = "../anise/anise" }
+der = { version = "0.8.3", features = ["alloc", "real"] }
+bytes = "1"
+serde_json = "1"
+
+
+[[test]]
+name = "der_compatibility"
+path = "../anise/anise/tests/der_compatibility.rs"

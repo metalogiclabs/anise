@@ -1,0 +1,50 @@
+warning: unused field `documentation` in `workspace.package`
+  --> Cargo.toml:11:1
+   |
+11 | documentation = "https://docs.rs/anise/"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.documentation`
+warning: unused field `keywords` in `workspace.package`
+  --> Cargo.toml:13:1
+   |
+13 | keywords = ["attitude", "navigation", "instrument", "spacecraft", "ephemeris"]
+   | ^^^^^^^^
+   |
+help: consider removing the field `workspace.package.keywords`
+warning: unused field `categories` in `workspace.package`
+  --> Cargo.toml:14:1
+   |
+14 | categories = ["science", "simulation"]
+   | ^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.categories`
+warning: unused field `readme` in `workspace.package`
+  --> Cargo.toml:15:1
+   |
+15 | readme = "README.md"
+   | ^^^^^^
+   |
+help: consider removing the field `workspace.package.readme`
+warning: unused field `exclude` in `workspace.package`
+  --> Cargo.toml:17:1
+   |
+17 | exclude = [
+   | ^^^^^^^
+   |
+help: consider removing the field `workspace.package.exclude`
+warning: workspace (manifest) generated 5 warnings
+   Compiling anise v1.0.0-beta (/workspace/scratch/d8a3366d0861/anise-frames/anise)
+warning: unused dependency `ureq`
+  --> anise/Cargo.toml:67:1
+   |
+67 | / ureq = { version = "3.0.10", default-features = false, optional = true, features = [
+68 | |     "rustls",
+69 | | ] }
+   | |___^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `ureq`
+warning: `anise` (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized] target(s) in 1m 27s

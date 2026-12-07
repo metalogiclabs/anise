@@ -1,0 +1,13 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling anise-endian-qualification v0.1.0 (/workspace/scratch/d8a3366d0861/anise-endian-qualification)
+    Finished `test` profile [unoptimized] target(s) in 16.26s
+     Running ../anise-endian/anise-cli/tests/convert_daf.rs (/workspace/scratch/d8a3366d0861/anise-target/debug/build/anise-endian-qualification/55f086a4e58345ef/out/convert_daf-55f086a4e58345ef)
+
+running 1 test
+test converts_both_ways_and_refuses_invalid_input_or_overwrites ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

@@ -1,0 +1,170 @@
+warning: unused workspace dependency `anise`
+  --> Cargo.toml:50:1
+   |
+50 | anise = { path = "anise", default-features = false }
+   | ^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `anise`
+warning: unused field `description` in `workspace.package`
+ --> Cargo.toml:9:1
+  |
+9 | description = "ANISE provides a toolkit and files for Attitude, Navigation, Instrument, Spacecraft, and Ephemeris data. It's a modern...
+  | ^^^^^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.description`
+warning: unused field `documentation` in `workspace.package`
+  --> Cargo.toml:11:1
+   |
+11 | documentation = "https://docs.rs/anise/"
+   | ^^^^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.documentation`
+warning: unused field `keywords` in `workspace.package`
+  --> Cargo.toml:13:1
+   |
+13 | keywords = ["attitude", "navigation", "instrument", "spacecraft", "ephemeris"]
+   | ^^^^^^^^
+   |
+help: consider removing the field `workspace.package.keywords`
+warning: unused field `categories` in `workspace.package`
+  --> Cargo.toml:14:1
+   |
+14 | categories = ["science", "simulation"]
+   | ^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.categories`
+warning: unused field `readme` in `workspace.package`
+  --> Cargo.toml:15:1
+   |
+15 | readme = "README.md"
+   | ^^^^^^
+   |
+help: consider removing the field `workspace.package.readme`
+warning: unused field `exclude` in `workspace.package`
+  --> Cargo.toml:17:1
+   |
+17 | exclude = [
+   | ^^^^^^^
+   |
+help: consider removing the field `workspace.package.exclude`
+warning: workspace (manifest) generated 7 warnings
+    Updating crates.io index
+     Locking 297 packages to highest compatible versions
+      Adding approx v0.5.1 (available: v0.7.0)
+      Adding generic-array v0.14.7 (available: v0.14.9)
+      Adding numpy v0.29.0 (available: v0.30.0)
+      Adding pyo3 v0.29.3 (available: v0.30.1)
+ Downloading crates ...
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded anstyle-query v1.1.6
+  Downloaded colorchoice v1.0.6
+  Downloaded env_filter v2.1.0
+  Downloaded utf8parse v0.2.2
+  Downloaded anstyle v1.0.15
+  Downloaded env_logger v0.11.12
+  Downloaded pretty_env_logger v0.6.0
+  Downloaded rstest_macros v0.29.1
+  Downloaded serde_yml v0.0.13
+  Downloaded anstream v1.0.1
+  Downloaded anstyle-parse v1.0.1
+  Downloaded rstest v0.29.1
+  Downloaded jiff-core v1.1.0
+  Downloaded jiff v1.1.0
+  Downloaded noyalib v0.0.5
+   Compiling syn v3.0.10
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling log v0.4.35
+   Compiling synstructure v0.14.0
+   Compiling zerovec-derive v0.11.7
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerofrom v0.1.8
+   Compiling displaydoc v0.2.7
+   Compiling serde_derive v1.0.229
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling pest_generator v2.9.7
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling semver v1.0.28
+   Compiling winnow v1.0.5
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling idna_adapter v1.2.2
+   Compiling rustc_version v0.4.1
+   Compiling rand_core v0.10.1
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling utf8parse v0.2.2
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling anstyle-parse v1.0.1
+   Compiling dhall v0.13.0
+   Compiling rstest_macros v0.29.1
+   Compiling idna v1.1.0
+   Compiling pest_derive v2.9.7
+   Compiling num-complex v0.4.6
+   Compiling approx v0.5.1
+   Compiling anstyle v1.0.15
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling getrandom v0.4.4
+   Compiling anstyle-query v1.1.6
+   Compiling jiff-core v1.1.0
+   Compiling colorchoice v1.0.6
+   Compiling noyalib v0.0.5
+   Compiling anstream v1.0.1
+   Compiling simba v0.10.2
+   Compiling jiff v1.1.0
+   Compiling url v2.5.9
+   Compiling pest_consume v1.1.3
+   Compiling proc-macro-crate v3.5.0
+   Compiling env_filter v2.1.0
+   Compiling indexmap v2.14.2
+   Compiling cpufeatures v0.3.1
+   Compiling futures-core v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling pin-project-lite v0.2.19
+   Compiling relative-path v1.9.3
+   Compiling glob v0.3.4
+   Compiling rustc-hash v2.1.4
+   Compiling futures-util v0.3.34
+   Compiling chacha20 v0.10.2
+   Compiling nalgebra v0.35.0
+   Compiling env_logger v0.11.12
+   Compiling anise v1.0.0-beta (/workspace/scratch/d8a3366d0861/anise-unit-der/anise)
+   Compiling rustls v0.23.48
+   Compiling ureq-proto v0.7.2
+   Compiling futures-timer v3.0.4
+   Compiling hifitime v4.3.2
+   Compiling rstest v0.29.1
+   Compiling ureq v3.6.0
+   Compiling csv v1.4.0
+   Compiling serde_dhall v0.13.0
+   Compiling hyperdual v1.5.0
+   Compiling rand v0.10.4
+   Compiling pretty_env_logger v0.6.0
+   Compiling serde-lexpr v0.1.3
+   Compiling serde_yml v0.0.13
+   Compiling rand_pcg v0.10.3
+   Compiling memmap2 v0.9.12
+error: could not compile `anise` (lib test)
+
+Caused by:
+  process didn't exit successfully: `/workspace/scratch/14324a119514/rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc --crate-name anise --edition=2024 anise/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --emit=dep-info,link -C embed-bitcode=no --test --cfg 'feature="analysis"' --cfg 'feature="csv"' --cfg 'feature="default"' --cfg 'feature="dhall"' --cfg 'feature="hyperdual"' --cfg 'feature="metaload"' --cfg 'feature="platform-dirs"' --cfg 'feature="rayon"' --cfg 'feature="regex"' --cfg 'feature="serde-lexpr"' --cfg 'feature="serde_dhall"' --cfg 'feature="ureq"' --cfg 'feature="url"' --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("analysis", "csv", "default", "dhall", "embed_ephem", "hyperdual", "metaload", "ndarray", "numpy", "platform-dirs", "pyo3", "pyo3-log", "python", "rayon", "regex", "rust-embed", "serde-lexpr", "serde_dhall", "ureq", "url", "validation"))' -C metadata=9a6cca816cbebf82 -C extra-filename=-c973daff78a3e6ea --out-dir /workspace/scratch/d8a3366d0861/anise-target/debug/build/anise/c973daff78a3e6ea/out -C strip=debuginfo -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/aho-corasick/6538e21ab4de3fb4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/annotate-snippets/c6d63de05857a29e/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/anstream/98aa32723829ca20/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/anstyle-parse/a2aee21240b51f08/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/anstyle-query/61fcf96568e1c5ef/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/anstyle/6b75818c5d4f1f6e/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/approx/ae0acdeede5f4fa5/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/aws-lc-rs/31d188e3c3c9ede8/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/aws-lc-sys/9a16cbcfff52d95c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/base64/2d60a69a4a1dbb19/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/block-buffer/2c7ef1135558e3ff/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/bytecount/5bf2a3130cfa1961/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/bytemuck/a31fc4a049824ddf/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/bytes/05549f29903c7098/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/cfg-if/e0586a3fb82a5e81/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/chacha20/ec384ae8c339ea99/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/colorchoice/74d87f96775a94f2/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/const_format_proc_macros/c43306e7ef23a677/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/cpufeatures/86253ab4c05746f7/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/cpufeatures/b4d9257f7cf56bba/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/crossbeam-deque/10360e297deff8f5/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/crossbeam-epoch/913e1a6d31c2b86b/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/crossbeam-utils/a7717a96806f3b9c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/crypto-common/e2bbf172ecd04aea/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/csv-core/067dc60bd8ff688d/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/der_derive/ee16db81d252fa9b/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/dhall/d177471e05a107b9/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/dhall_proc_macros/5ce28647c921a246/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/digest/1cb87773b00942a0/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/dirs-next/2b954e02d41ff490/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/dirs-sys-next/71c721592ecb3e40/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/displaydoc/3fe5709983704f3d/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/doc-comment/d518e2c82285c403/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/either/d0d593298291ff56/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/elsa/ae8944b4a1030e43/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/env_filter/ee420d7fa3f0df4c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/env_logger/34a527058b443335/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/equivalent/7a7f12e919903ffb/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/fnv/8a992ee1f63774a6/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/form_urlencoded/88f2ddee7c95bca9/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/futures-core/1ba824d0ed974038/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/futures-task/99f14b39b0d684d4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/futures-timer/d69e0458c16b1ed6/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/futures-util/41d0aa89ad25c2f7/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/generic-array/92f6e029e8a63891/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/getrandom/38ef70e759370792/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/half/0372f21e5ae86e4e/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/half/62148069353adc90/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/hashbrown/14ebede3808fbd25/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/hex/938988dae0891e32/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/home/07cdc8c090b3f19c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/http/061015d0c6102f0a/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/httparse/206acd6e65028fe1/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_collections/9548f85aabf12ced/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_locale_core/42d87a7c47d8f7b2/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_normalizer/5d2d1e1835356114/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_normalizer_data/bcaec6b864e61271/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_properties/8deb41eb7cc4c085/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_properties_data/0670016ad0dc4f2e/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/icu_provider/6db34f28e08553cb/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/idna/4b03d5d3d4bc3df7/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/idna_adapter/f7ef25808d6543c6/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/indexmap/63b4224e925b7934/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/is_terminal_polyfill/1179b384938d9b43/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/itertools/546deee6decc6633/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/itoa/658cc4089cca7f09/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/jiff-core/df13ac4c359780a9/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/jiff/eaf3f2584896d467/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/konst/122b03cb6c7b2a19/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/konst_macro_rules/670166e8fab1bbc4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lazy_static/f43daaf6232cbcc7/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lexical-core/52fe097030c1096e/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lexical-parse-float/68f53cd2acad24a6/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lexical-parse-integer/d1c5963d4aa19128/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lexical-util/d6a27757528d00ed/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lexpr-macros/4dfdf6c841c45487/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/lexpr/1fa57bf0b484da0b/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/libc/e82279ac08ac4a90/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/libm/33233b03d1aacc13/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/litemap/5433f311c8cb04d4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/log/cbcc38a01cec750b/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/matrixmultiply/c1063058530f5779/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/memchr/9a1db81ea5231e5f/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/minicbor/ee6d60bd8e8cbdb5/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/nalgebra-macros/06e80149a6b3b154/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/nalgebra/21900f9ebd5a7ab5/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/noyalib/50294df287fd7907/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/num-complex/15f0f4a3775a75fa/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/num-integer/d4a87eb431ead020/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/num-rational/c09da213648fc3d6/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/num-traits/ad9c22aef3754bac/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/once_cell/2263cf574e8802ea/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/papergrid/f5a14fa2447dbe58/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/percent-encoding/891dc44d7ae97082/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pest/f86e7fbdcd018c13/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pest_consume/cdbfb162a2be0c08/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pest_consume_macros/f593c9b671abd2ec/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pest_derive/ab842ebed9b62dbb/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pest_stack_guard/781e3447e01405ad/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pin-project-lite/85c8469137f3046c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/potential_utf/68dd09228275ef48/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/psm/0a8dc5064fba1461/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rand_core/7336df071b102a14/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rawpointer/c81ad9cbc98973e5/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rayon-core/e8d83c49b669990f/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/regex-automata/56cad6aca83802bd/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/regex-syntax/0acc21684e5c145d/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/regex/96162e5d7b803e28/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rstest_macros/f9b8dbc5fd967b42/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rustc-hash/720bea096339f2b2/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rustls-pki-types/3dd91d1c3b893ac3/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rustls-webpki/19f5ff4c556abc41/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rustls/187723d0b2730189/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/ryu/bfbce025017eb81c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/safe_arch/e2345dfbbc610f88/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde/f3c1734d2bfb5bc7/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde_core/3d3d5d1555b22864/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde_derive/fd3e03a77922ea23/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/sha2/8161165580ae765c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/simba/b5ad94467b8f2d8a/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/smallvec/678d7dd5dc72b93c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/snafu-derive/2b84474d5a518c83/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/snafu/a9187e6655417117/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/stable_deref_trait/08b48a1ed158bc4b/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/stacker/1664fecf5fc40988/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/subtle/4fb94553e5f9efa4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/tabled_derive/483eeab96770cd36/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/testing_table/4f904a3a5d9202dd/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/tinystr/bdf1a01a9083657b/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/typenum/72496c9835a856f4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/ucd-trie/51acd9dcd72f2940/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/unicode-width/3472d578e2c5cecf/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/unicode-width/5b14859b0da41509/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/untrusted/22a9afef267e700e/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/ureq-proto/73ea4d01aee09c0a/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/url/02229a21ec5f963f/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/utf8-zero/727fe7d41f33fa88/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/utf8_iter/c1bf3f14e446f665/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/utf8parse/63d93770c7ece3c4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/utf_types/679c19b8ea20cf8c/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/web-time/d5114208db5bb1e4/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/webpki-roots/4e38b4a4253ae3d0/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/wide/84e41457815b02cb/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/writeable/a705d68a8cab18fa/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/yoke-derive/2a3356a0dfb414fa/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/yoke/6e6ae34543115c2a/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerocopy-derive/da1be419e551da35/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerocopy/26e0341569ff0eff/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerofrom-derive/7e6178446b4e5d18/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerofrom/f96bf2a3a6aba26d/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zeroize/f925030a9ade2cec/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerotrie/6a88d65d6be05601/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerovec-derive/d0cddfb1594f6346/out -L dependency=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerovec/1deef804269c1c25/out --extern approx=/workspace/scratch/d8a3366d0861/anise-target/debug/build/approx/ae0acdeede5f4fa5/out/libapprox-ae0acdeede5f4fa5.rlib --extern bytes=/workspace/scratch/d8a3366d0861/anise-target/debug/build/bytes/05549f29903c7098/out/libbytes-05549f29903c7098.rlib --extern const_format=/workspace/scratch/d8a3366d0861/anise-target/debug/build/const_format/e5ce433a018a75c2/out/libconst_format-e5ce433a018a75c2.rlib --extern crc32fast=/workspace/scratch/d8a3366d0861/anise-target/debug/build/crc32fast/6b6dd0c6c26de02c/out/libcrc32fast-6b6dd0c6c26de02c.rlib --extern csv=/workspace/scratch/d8a3366d0861/anise-target/debug/build/csv/734ba9619563979d/out/libcsv-734ba9619563979d.rlib --extern der=/workspace/scratch/d8a3366d0861/anise-target/debug/build/der/403819415c642afd/out/libder-403819415c642afd.rlib --extern dhall=/workspace/scratch/d8a3366d0861/anise-target/debug/build/dhall/d177471e05a107b9/out/libdhall-d177471e05a107b9.rlib --extern hifitime=/workspace/scratch/d8a3366d0861/anise-target/debug/build/hifitime/52b14ad4364a460e/out/libhifitime-52b14ad4364a460e.rlib --extern hyperdual=/workspace/scratch/d8a3366d0861/anise-target/debug/build/hyperdual/6fb72bb688939264/out/libhyperdual-6fb72bb688939264.rlib --extern indexmap=/workspace/scratch/d8a3366d0861/anise-target/debug/build/indexmap/63b4224e925b7934/out/libindexmap-63b4224e925b7934.rlib --extern log=/workspace/scratch/d8a3366d0861/anise-target/debug/build/log/cbcc38a01cec750b/out/liblog-cbcc38a01cec750b.rlib --extern memmap2=/workspace/scratch/d8a3366d0861/anise-target/debug/build/memmap2/8c78731dd1a5bb24/out/libmemmap2-8c78731dd1a5bb24.rlib --extern nalgebra=/workspace/scratch/d8a3366d0861/anise-target/debug/build/nalgebra/21900f9ebd5a7ab5/out/libnalgebra-21900f9ebd5a7ab5.rlib --extern platform_dirs=/workspace/scratch/d8a3366d0861/anise-target/debug/build/platform-dirs/8f32e752a7237167/out/libplatform_dirs-8f32e752a7237167.rlib --extern pretty_env_logger=/workspace/scratch/d8a3366d0861/anise-target/debug/build/pretty_env_logger/54a7f4cac3e8997e/out/libpretty_env_logger-54a7f4cac3e8997e.rlib --extern rand=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rand/5262c6e23d96da84/out/librand-5262c6e23d96da84.rlib --extern rand_pcg=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rand_pcg/f95e13ec2afa9112/out/librand_pcg-f95e13ec2afa9112.rlib --extern rayon=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rayon/7a9a75a017516d17/out/librayon-7a9a75a017516d17.rlib --extern regex=/workspace/scratch/d8a3366d0861/anise-target/debug/build/regex/96162e5d7b803e28/out/libregex-96162e5d7b803e28.rlib --extern rstest=/workspace/scratch/d8a3366d0861/anise-target/debug/build/rstest/1e7db3669d886132/out/librstest-1e7db3669d886132.rlib --extern serde=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde/f3c1734d2bfb5bc7/out/libserde-f3c1734d2bfb5bc7.rlib --extern serde_lexpr=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde-lexpr/9d2cccdc4b7185ee/out/libserde_lexpr-9d2cccdc4b7185ee.rlib --extern serde_derive=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde_derive/fd3e03a77922ea23/out/libserde_derive-fd3e03a77922ea23.so --extern serde_dhall=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde_dhall/00c9f01415ce6f07/out/libserde_dhall-00c9f01415ce6f07.rlib --extern serde_yml=/workspace/scratch/d8a3366d0861/anise-target/debug/build/serde_yml/fa8e6d1af6c17675/out/libserde_yml-fa8e6d1af6c17675.rlib --extern snafu=/workspace/scratch/d8a3366d0861/anise-target/debug/build/snafu/a9187e6655417117/out/libsnafu-a9187e6655417117.rlib --extern sofars=/workspace/scratch/d8a3366d0861/anise-target/debug/build/sofars/956ab975bab20bcb/out/libsofars-956ab975bab20bcb.rlib --extern tabled=/workspace/scratch/d8a3366d0861/anise-target/debug/build/tabled/3ede8b612c206a02/out/libtabled-3ede8b612c206a02.rlib --extern ureq=/workspace/scratch/d8a3366d0861/anise-target/debug/build/ureq/d3ec4dc337d3c937/out/libureq-d3ec4dc337d3c937.rlib --extern url=/workspace/scratch/d8a3366d0861/anise-target/debug/build/url/02229a21ec5f963f/out/liburl-02229a21ec5f963f.rlib --extern zerocopy=/workspace/scratch/d8a3366d0861/anise-target/debug/build/zerocopy/26e0341569ff0eff/out/libzerocopy-26e0341569ff0eff.rlib -Clink-arg=-Wl,--no-rosegment --force-warn=unused_crate_dependencies -L native=/workspace/scratch/d8a3366d0861/anise-target/debug/build/psm/23e358a81f10989d/out -L native=/workspace/scratch/d8a3366d0861/anise-target/debug/build/aws-lc-sys/c6175cad9b546ca4/out` (signal: 9, SIGKILL: kill)
+warning: unused dependency `ureq`
+  --> anise/Cargo.toml:63:1
+   |
+63 | / ureq = { version = "3.0.10", default-features = false, optional = true, features = [
+64 | |     "rustls",
+65 | | ] }
+   | |___^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `ureq`
+warning: `anise` (manifest) generated 1 warning

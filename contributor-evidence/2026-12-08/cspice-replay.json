@@ -1,0 +1,22 @@
+{
+  "spiceypy": "8.4.0",
+  "cspice": "CSPICE_N0067",
+  "results": [
+    {
+      "fixture": "gmat-hermite.bsp",
+      "target_order": "big",
+      "epochs": 17,
+      "components_per_state": 6,
+      "bit_identical": true,
+      "source_sha256": "be0e3585440d70fbba44dbba6ef6fff7fa50d3f16b007fe9edf26f4ed92191c3"
+    },
+    {
+      "fixture": "gmat-hermite-big-endian.bsp",
+      "target_order": "little",
+      "epochs": 17,
+      "components_per_state": 6,
+      "bit_identical": true,
+      "source_sha256": "3db0d55ec61c9fb7e4beb0834f3e1b78a390628d45e6cee59f23827d19edeaaa"
+    }
+  ]
+}
