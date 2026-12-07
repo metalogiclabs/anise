@@ -1,0 +1,178 @@
+name: Exact-source Python wheels (no PyPI substitution)
+on:
+  push:
+    branches: ['qualification/python-exact-wheels']
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+jobs:
+  wheel:
+    name: Wheel execution issue ${{ matrix.issue }} / ${{ matrix.os }} / ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+            os: windows-latest
+            target: x86
+            arch: x86
+            reuse: true
+            artifact: 'wheels-windows-x86'
+            run_id: 47930820522
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+            os: windows-latest
+            target: x64
+            arch: x64
+            reuse: true
+            artifact: 'wheels-windows-x64'
+            run_id: 47930820522
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+            os: macos-15-intel
+            target: x86_64
+            arch: x64
+            reuse: true
+            artifact: 'wheels-macos-x86_64'
+            run_id: 47930820522
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+            os: windows-latest
+            target: x86
+            arch: x86
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+            os: windows-latest
+            target: x64
+            arch: x64
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+            os: macos-15-intel
+            target: x86_64
+            arch: x64
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+            os: ubuntu-latest
+            target: x86_64
+            arch: x64
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+            os: windows-latest
+            target: x86
+            arch: x86
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+            os: windows-latest
+            target: x64
+            arch: x64
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+            os: macos-15-intel
+            target: x86_64
+            arch: x64
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+            os: macos-latest
+            target: aarch64
+            arch: arm64
+            reuse: false
+            artifact: ''
+            run_id: 0
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+            os: ubuntu-latest
+            target: x86_64
+            arch: x64
+            reuse: false
+            artifact: ''
+            run_id: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+          lfs: ${{ runner.os == 'Windows' }}
+      - name: Check exact source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - name: Fetch original test fixtures
+        if: runner.os != 'Windows'
+        shell: bash
+        run: sh download_test_data.sh
+      - name: Recover DER wheel built by previously qualified exact-source workflow
+        if: matrix.reuse
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          run-id: ${{ matrix.run_id }}
+          github-token: ${{ github.token }}
+          path: anise-py/dist
+      - name: Build wheel from final source
+        if: "!matrix.reuse && runner.os != 'Linux'"
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --interpreter python
+          working-directory: anise-py
+      - name: Build Linux wheel from final source
+        if: "!matrix.reuse && runner.os == 'Linux'"
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86_64
+          manylinux: '2_28'
+          args: --release --out dist --interpreter python3.12
+          working-directory: anise-py
+          before-script-linux: |
+            if command -v yum &> /dev/null; then
+                yum install -y perl-core openssl openssl-devel pkgconfig libatomic
+            else
+                apt-get update && apt-get install -y libssl-dev openssl pkg-config
+            fi
+      - name: Install test dependencies separately
+        shell: bash
+        run: python -m pip install --upgrade pip numpy pytest
+      - name: Install only the built artifact and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -c "import platform,struct; print(platform.platform(), platform.machine(), struct.calcsize('P')*8)"
+          python -m pip install --no-index --no-deps --find-links anise-py/dist --force-reinstall anise==1.0.0b0
+          python -c "import anise; print(anise.__file__)"
+          python -m pytest -q
+      - uses: actions/upload-artifact@v4
+        if: "!matrix.reuse"
+        with:
+          name: exact-wheel-${{ matrix.issue }}-${{ matrix.os }}-${{ matrix.target }}
+          path: anise-py/dist/*.whl
+          if-no-files-found: error
