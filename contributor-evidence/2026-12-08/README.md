@@ -38,3 +38,21 @@ Fetch the actual Git LFS files before running tests. External harnesses use `ANI
 The code is committed on the fork. An upstream PR creation attempt returned HTTP 403, “Resource not accessible by integration”; the signed-in browser fallback repeatedly crashed/timed out. No upstream PR creation was confirmed. No payment request or outreach was sent.
 
 Changes were implemented and checked with Codex. This evidence branch is separate from the three proposed upstream changes.
+
+## Hosted qualification follow-up
+
+The three production PR branches now follow upstream test locations, and analysis-only frame tests are feature-gated. DAF conversion received a fixed-size slice Clippy correction. The current source heads and corresponding hosted qualification heads are:
+
+| Issue | Source head | Qualification head | Rust run | Python run |
+| --- | --- | --- | --- | --- |
+| #398 | `f1118f0b3f64150f611682dd63ac6e27864acab3` | `cfdf7978c2d0187505fdb962d90a1928f1d6f2e3` | [Rust](https://github.com/metalogiclabs/anise/actions/runs/47930820502) | [Python](https://github.com/metalogiclabs/anise/actions/runs/47930820522) |
+| #282 | `fb51bf29d565bc686a3fca8649288556c851e5ad` | `2c301ca001e056e108f476a17ab4fcb1edbd5d5e` | [Rust](https://github.com/metalogiclabs/anise/actions/runs/47930796997) | [Python](https://github.com/metalogiclabs/anise/actions/runs/47930797049) |
+| #892 | `65b58464caeee1ec54766e072de5fff5ef243544` | `53462b75ef3dd32b8bb192d96bc790dea613376f` | [Rust](https://github.com/metalogiclabs/anise/actions/runs/47930828568) | [Python](https://github.com/metalogiclabs/anise/actions/runs/47930828484) |
+
+GitHub comparisons in both directions show only workflow differences for #398 and #892. For #282 the branches diverged at the Clippy correction, but the affected source file has identical blob SHA `9806fe9122a6cf6501d8bf54a442c34672c895f8`; only workflow contents differ. The initial [DER Rust run](https://github.com/metalogiclabs/anise/actions/runs/47926164309) and [frames Rust run](https://github.com/metalogiclabs/anise/actions/runs/47926182801) passed Check, Lints and Coverage; release testing was still in progress when recorded.
+
+All three initial Linux x86 Python wheel jobs failed while accessing the CentOS 7 Base package repository (Docker exit 1); other matrix jobs were cancelled by fail-fast. Qualification-only workflow commits select manylinux 2.28 (supported for x86_64 and i686), avoid a full package update, guard the existing libatomic symlink, and disable matrix fail-fast. This preserves the intended architecture matrix but changes the Linux wheel compatibility floor for the qualification runs. The original manylinux2014/glibc 2.17 build remains unqualified. No production PR workflow or packaging policy has changed.
+
+The six replacement workflows were accepted and queued or running; the byte-order sdist job passed. No final success claimed. Full owner CI and actual big-endian host execution remain unverified.
+
+GitHub connector settings already allow all actions; installed accounts are heathsanchez and metalogiclabs, not nyx-space. Upstream write requests returned HTTP 403. Upstream submission requires an authorized GitHub user route or upstream-owner authorization; no upstream PR has been confirmed.
