@@ -19,6 +19,8 @@ jobs:
       CC_s390x_unknown_linux_gnu: s390x-linux-gnu-gcc
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 8f71b3172cfb2204897fc0043a04a566bb243f1f
       - name: Install cross compiler and emulator
         run: |
           sudo apt-get update
@@ -47,6 +49,7 @@ jobs:
           [dependencies]
           anise = { path = "$GITHUB_WORKSPACE/anise", default-features = false }
           crc32fast = "1"
+          bytes = "1"
           [[test]]
           name = "daf"
           path = "daf.rs"
