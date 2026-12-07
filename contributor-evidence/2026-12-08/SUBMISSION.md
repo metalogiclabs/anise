@@ -1,29 +1,33 @@
-# ANISE upstream submission pack
+# ANISE upstream submission pack — final review
 
-Pinned upstream base: `d677715f3827dddf07f6bf7c64a6c49b6c998621`. All three production branches descend from this base; the live upstream master matched it at this checkpoint. No qualification-only workflow changes are present in the production diffs. The following text follows the upstream PR template. Review the live CI links before marking ready; do not replace an outstanding result with a passing claim.
+Pinned upstream base: `d677715f3827dddf07f6bf7c64a6c49b6c998621`. Live upstream master matches this base at final review. All three production branches are ahead of it, with no qualification workflow changes in their diffs. The bodies follow the upstream PR template.
 
-| Priority | Issue | Title | Production head | Open comparison | Copy-ready body |
+| Order | Issue | Title | Production head | Upstream PR form | Copy-ready body |
 | --- | --- | --- | --- | --- | --- |
 | 1 | #282 | Support both IEEE DAF byte orders directly and via CLI | `8f71b3172cfb2204897fc0043a04a566bb243f1f` | [Open](https://github.com/nyx-space/anise/compare/master...metalogiclabs:anise:fix/282-daf-byte-order?expand=1) | [Body](PR-282.md) |
-| 2 | #398 | Update DER to 0.8.3 with wire-format compatibility regressions | `f1118f0b3f64150f611682dd63ac6e27864acab3` | [Open](https://github.com/nyx-space/anise/compare/master...metalogiclabs:anise:fix/398-der-0.8?expand=1) | [Body](PR-398.md) |
+| 2 | #398 | Update DER to 0.8.3 with wire-format compatibility tests | `f1118f0b3f64150f611682dd63ac6e27864acab3` | [Open](https://github.com/nyx-space/anise/compare/master...metalogiclabs:anise:fix/398-der-0.8?expand=1) | [Body](PR-398.md) |
 | 3 | #892 | Add SANA orbit-relative frames and preserve legacy CCSDS tokens | `baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a` | [Open](https://github.com/nyx-space/anise/compare/master...metalogiclabs:anise:fix/892-sana-frames?expand=1) | [Body](PR-892.md) |
 
 ## Submission
 
-In each existing issue, indicate intent to contribute if not already assigned. Chris's direct invitation informs this ordering. Create separate draft PRs from the links above via your authenticated GitHub user. Copy the corresponding title and body, confirm the base is nyx-space/anise:master, then create the PR. Hold submission until the final qualification gates below are resolved or the maintainer/user explicitly accepts the declared infrastructure limits. The integration is installed on the fork but upstream PR creation returned HTTP 403; no upstream PR is claimed.
+Use the authenticated GitHub user to open three separate PRs, in the order above. Check that the base is nyx-space/anise:master, paste the exact title and corresponding body, and review the diff before creating. If the contribution is not already assigned, indicate intent on its existing issue per the upstream guidelines. No upstream PR has been created by the connector (external-repository write access returned HTTP 403).
 
-## Remaining verification boundaries
+## Final evidence
 
-- [DER full Rust qualification including numerical validation](https://github.com/metalogiclabs/anise/actions/runs/47926164309): SUCCESS.
-- [DAF final exact-source Rust and numerical validation](https://github.com/metalogiclabs/anise/actions/runs/47941100877): checks, lint, coverage, debug/release and embedded builds passed; no-default-features and numerical validation pending.
-- [DAF final performance and native regressions](https://github.com/metalogiclabs/anise/actions/runs/47940650543): SUCCESS; upstream native loading performance preserved in measured cases.
-- [DAF final s390x replay](https://github.com/metalogiclabs/anise/actions/runs/47940674901): SUCCESS.
-- [Frame integrated Rust](https://github.com/metalogiclabs/anise/actions/runs/47934776310): check, lint, coverage and tests passed; numerical validation pending.
-- [Exact-source Python wheel execution](https://github.com/metalogiclabs/anise/actions/runs/47941036607): Windows x86/x64 and Linux x86_64 verified for all three (DER Linux from its earlier local-wheel run); Intel macOS verified for all three. [ARM64](https://github.com/metalogiclabs/anise/actions/runs/47938434083): frames passed; DER selectively restarted and running; final DAF ARM64 selectively restarted and queued in artifact-only matrix. Earlier published-wheel pytest results are superseded.
-- [Untouched upstream i686 control](https://github.com/metalogiclabs/anise/actions/runs/47937718143) reproduced the original CentOS 7 metadata failure before compilation; alternate mirrors and host-network retry also failed. No successful i686 wheel is claimed.
-- [Debian i386 runtime attempt](https://github.com/metalogiclabs/anise/actions/runs/47943481812): failed before compilation due to package repository DNS.
-- [Host-side i686 Rust execution](https://github.com/metalogiclabs/anise/actions/runs/47944760976): DER 10/10 and DAF 6/6 (each includes architecture guard); frames pending.
-- [Original manylinux2014 i686 wheel audit](https://github.com/metalogiclabs/anise/actions/runs/47944863298) and [x86_64 wheel audit](https://github.com/metalogiclabs/anise/actions/runs/47945128984): pending; actual wheel packaging compatibility remains distinct from already-passing runtime regressions.
-- Big-endian execution is QEMU-emulated, not physical hardware.
+| Gate | DER #398 | DAF #282 | Frames #892 |
+| --- | --- | --- | --- |
+| Full Rust / SPICE validation | [PASS](https://github.com/metalogiclabs/anise/actions/runs/47926164309) | [PASS](https://github.com/metalogiclabs/anise/actions/runs/47941100877) | [PASS](https://github.com/metalogiclabs/anise/actions/runs/47934776310) |
+| Windows x86/x64 and Intel macOS | PASS | PASS | PASS |
+| Linux x86_64 Python | PASS | PASS | PASS |
+| macOS ARM64 Python | PASS | Pre-checksum revision PASS; final cancelled | PASS |
+| i686 Rust regression execution (including architecture guard) | 10/10 | 6/6 | 7/7 |
+| manylinux2014 CPython 3.12 i686 and x86_64 wheel audit | PASS | PASS | PASS |
+| Direct Python execution of audited i686 wheel | UNKNOWN | UNKNOWN | UNKNOWN |
+| QEMU s390x + actual CLI round trips | — | PASS | — |
+| Large-file native performance | — | PASS within measured cases | — |
 
-[Complete evidence and lineage](README.md).
+Evidence links: [local-wheel matrix](https://github.com/metalogiclabs/anise/actions/runs/47941036607), [ARM64](https://github.com/metalogiclabs/anise/actions/runs/47938434083), [DER Linux](https://github.com/metalogiclabs/anise/actions/runs/47930820522), [i686 Rust](https://github.com/metalogiclabs/anise/actions/runs/47944760976), [i686 ABI](https://github.com/metalogiclabs/anise/actions/runs/47944863298), [x86_64 ABI](https://github.com/metalogiclabs/anise/actions/runs/47945128984), [DAF s390x](https://github.com/metalogiclabs/anise/actions/runs/47940674901), [DAF benchmark](https://github.com/metalogiclabs/anise/actions/runs/47940650543).
+
+Ready for review with the declared limits, not an unconditional claim of universal platform coverage. Original i686 container package setup failure was reproduced on unmodified upstream. Separate successful builds preserve the original glibc 2.17 compatibility floor for the audited CPython 3.12 wheels. No physical big-endian host, full i686 Python runtime, or final-revision DAF ARM64 result is claimed. The user requested the polished submission links after these limitations were disclosed.
+
+[Complete evidence and historical lineage](README.md).
