@@ -1,0 +1,65 @@
+name: Native 32-bit Linux wheel execution (Debian control route)
+on:
+  push:
+    branches: ['qualification/i686-native-runtime']
+permissions:
+  contents: read
+jobs:
+  i686:
+    name: Native Debian i386 Python wheel and tests / issue ${{ matrix.issue }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 282
+            source: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+          - issue: 892
+            source: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+      - name: Verify source and fetch ANISE test fixtures
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+          sh download_test_data.sh
+      - name: Build and execute actual 32-bit Linux wheel without CentOS or AlmaLinux
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/386 debian:bookworm-slim
+          docker image inspect debian:bookworm-slim --format '{{index .RepoDigests 0}}'
+          docker run --rm --platform linux/386 -v "$GITHUB_WORKSPACE:/work" -w /work debian:bookworm-slim bash -euc '
+            test "$(dpkg --print-architecture)" = i386
+            test "$(getconf LONG_BIT)" = 32
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl build-essential pkg-config libssl-dev python3 python3-dev python3-venv python3-numpy python3-pytest
+            python3 -c "import struct; assert struct.calcsize(\"P\") == 4"
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-host i686-unknown-linux-gnu --default-toolchain stable
+            export PATH="/root/.cargo/bin:$PATH"
+            rustc -vV
+            rustc -vV | grep -F "host: i686-unknown-linux-gnu"
+            export CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+            python3 -m venv --system-site-packages /tmp/anise-venv
+            source /tmp/anise-venv/bin/activate
+            if ! python -m pip install --only-binary=:all: "maturin==1.16.0"; then
+              cargo install maturin --version 1.16.0 --locked
+            fi
+            cd /work/anise-py
+            maturin build --release --compatibility linux --interpreter /tmp/anise-venv/bin/python --out /work/i686-wheel
+            cd /work
+            python -m pip install --no-index --no-deps --force-reinstall /work/i686-wheel/*.whl
+            python -c "import anise, struct, platform; assert struct.calcsize(\"P\") == 4; print(anise.__file__, platform.machine())"
+            python -m pytest -q
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-i686-wheel-issue-${{ matrix.issue }}
+          path: i686-wheel/*.whl
+          if-no-files-found: error
