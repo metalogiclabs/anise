@@ -29,7 +29,7 @@ jobs:
           export CARGO_TARGET_DIR="$root/target"
           for pair in "base d677715f3827dddf07f6bf7c64a6c49b6c998621" "pre 0f3b8d475991eb647b2576ea9985a30558945bf8" "post 8f71b3172cfb2204897fc0043a04a566bb243f1f"; do
             read -r variant sha <<< "$pair"
-            git worktree add --detach "$root/src-$variant" "$sha"
+            git -C "$GITHUB_WORKSPACE" worktree add --detach "$root/src-$variant" "$sha"
             test "$(git -C "$root/src-$variant" rev-parse HEAD)" = "$sha"
             mkdir -p "$root/harness-$variant/src"
             cp "$GITHUB_WORKSPACE/qualification/daf-perf/probe.rs" "$root/harness-$variant/src/main.rs"
