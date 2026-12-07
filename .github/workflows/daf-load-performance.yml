@@ -1,0 +1,116 @@
+name: DAF native-load performance and exact-source regression
+on:
+  push:
+    branches: ['qualification/daf-load-performance']
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_INCREMENTAL: 0
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Build identical release benchmark harness against three pinned source trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --version
+          lscpu
+          root="$RUNNER_TEMP/daf-perf"
+          mkdir -p "$root"
+          export CARGO_TARGET_DIR="$root/target"
+          for pair in "base d677715f3827dddf07f6bf7c64a6c49b6c998621" "pre 0f3b8d475991eb647b2576ea9985a30558945bf8" "post 8f71b3172cfb2204897fc0043a04a566bb243f1f"; do
+            read -r variant sha <<< "$pair"
+            git worktree add --detach "$root/src-$variant" "$sha"
+            test "$(git -C "$root/src-$variant" rev-parse HEAD)" = "$sha"
+            mkdir -p "$root/harness-$variant/src"
+            cp "$GITHUB_WORKSPACE/qualification/daf-perf/probe.rs" "$root/harness-$variant/src/main.rs"
+            cat > "$root/harness-$variant/Cargo.toml" <<EOF
+          [package]
+          name = "daf-perf-probe"
+          version = "0.1.0"
+          edition = "2024"
+          [features]
+          conversion = []
+          [dependencies]
+          anise = { path = "$root/src-$variant/anise", default-features = false }
+          bytes = "1"
+          [profile.release]
+          codegen-units = 1
+          lto = "thin"
+          EOF
+            cd "$root/harness-$variant"
+            features=()
+            if [[ "$variant" == base ]]; then
+              cargo generate-lockfile
+            else
+              cp "$root/harness-base/Cargo.lock" Cargo.lock
+              features=(--features conversion)
+            fi
+            cargo build --release --locked "${features[@]}"
+            cp "$CARGO_TARGET_DIR/release/daf-perf-probe" "$root/$variant"
+          done
+          mkdir -p "$GITHUB_WORKSPACE/benchmark-results"
+          cp "$root/harness-base/Cargo.lock" "$GITHUB_WORKSPACE/benchmark-results/Cargo.lock"
+      - name: Fetch real public SPICE kernels used by ANISE CI
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/daf-perf"
+          for name in de440s de440; do
+            curl -fLsS --retry 3 "https://public-data.nyxspace.com/anise/$name.bsp" -o "$root/$name.bsp"
+            sha256sum "$root/$name.bsp"
+          done
+      - name: Interleaved large-file benchmark and normalized byte equivalence
+        run: python3 qualification/daf-perf/benchmark.py "$RUNNER_TEMP/daf-perf" benchmark-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daf-load-performance
+          path: benchmark-results
+  exact_source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8f71b3172cfb2204897fc0043a04a566bb243f1f
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Source identity and lints
+        run: |
+          test "$(git rev-parse HEAD)" = "8f71b3172cfb2204897fc0043a04a566bb243f1f"
+          cargo fmt --all --check
+          cargo clippy -p anise -- -D warnings
+      - name: Verify SPICE fixtures
+        run: |
+          git lfs pull --include="data/gmat-hermite.bsp,data/gmat-hermite-big-endian.bsp" --exclude=""
+          printf '%s\n' 'be0e3585440d70fbba44dbba6ef6fff7fa50d3f16b007fe9edf26f4ed92191c3  data/gmat-hermite.bsp' '3db0d55ec61c9fb7e4beb0834f3e1b78a390628d45e6cee59f23827d19edeaaa  data/gmat-hermite-big-endian.bsp' | sha256sum -c -
+      - name: Execute current production DAF regressions
+        run: |
+          set -euo pipefail
+          export ANISE_DAF_TEST_DATA_DIR="$GITHUB_WORKSPACE/data"
+          mkdir -p "$RUNNER_TEMP/daf-qual"
+          cd "$RUNNER_TEMP/daf-qual"
+          cat > Cargo.toml <<EOF
+          [package]
+          name = "daf-qual"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          anise = { path = "$GITHUB_WORKSPACE/anise", default-features = false }
+          crc32fast = "1"
+          bytes = "1"
+          [[test]]
+          name = "daf"
+          path = "$GITHUB_WORKSPACE/anise/tests/naif/daf_byte_order.rs"
+          EOF
+          cargo test --test daf -- --nocapture
