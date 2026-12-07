@@ -1,0 +1,78 @@
+name: ANISE final maintenance gates
+on:
+  push:
+    branches: ['qualification/maintenance-final-gates']
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: 2
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+jobs:
+  lint:
+    name: Exact production source lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 282
+            source: 0f3b8d475991eb647b2576ea9985a30558945bf8
+          - issue: 892
+            source: 66ab52b7315d93efe6b4776780d7af0fc9463e64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Source identity and lint
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+          cargo fmt --all --check
+          cargo clippy -p anise -- -D warnings
+  python32:
+    name: Linux i686 wheel qualification (maintained image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 398
+            source: f1118f0b3f64150f611682dd63ac6e27864acab3
+          - issue: 282
+            source: 0f3b8d475991eb647b2576ea9985a30558945bf8
+          - issue: 892
+            source: 66ab52b7315d93efe6b4776780d7af0fc9463e64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+      - name: Verify source
+        run: test "$(git rev-parse HEAD)" = "${{ matrix.source }}"
+      - name: Build actual 32-bit Linux wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86
+          args: --release --out dist --find-interpreter
+          manylinux: '2_34'
+          working-directory: anise-py
+          before-script-linux: |
+            if ! command -v perl >/dev/null || ! pkg-config --exists openssl; then
+              if command -v yum >/dev/null; then
+                yum install -y perl-core openssl openssl-devel pkgconfig libatomic
+              else
+                apt-get update && apt-get install -y perl libssl-dev openssl pkg-config
+              fi
+            fi
+            if [[ ! -d /usr/lib64 && ! -e /usr/lib/libatomic.so && -e /usr/lib/libatomic.so.1 ]]; then
+              ln -s /usr/lib/libatomic.so.1 /usr/lib/libatomic.so
+            fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: i686-wheel-issue-${{ matrix.issue }}
+          path: anise-py/dist/*.whl
+          if-no-files-found: error
