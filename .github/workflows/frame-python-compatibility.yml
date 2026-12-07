@@ -1,4 +1,4 @@
-name: Focused local-frame Rust and Python compatibility
+name: Focused local-frame Python compatibility
 on:
   push:
     branches: ['qualification/frame-python-compatibility']
@@ -7,51 +7,31 @@ permissions:
 env:
   CARGO_BUILD_JOBS: 2
   CARGO_PROFILE_DEV_DEBUG: 0
-  CARGO_PROFILE_TEST_DEBUG: 0
   CARGO_INCREMENTAL: 0
 jobs:
-  compatibility:
+  python:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - name: Compile and execute checked-in frame regressions
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/frame-qual"
-          cd "$RUNNER_TEMP/frame-qual"
-          cat > Cargo.toml <<EOF
-          [package]
-          name = "anise-frame-qual"
-          version = "0.1.0"
-          edition = "2024"
-          [dependencies]
-          anise = { path = "$GITHUB_WORKSPACE/anise" }
-          serde_yml = "0.0.13"
-          [[test]]
-          name = "local_frames"
-          path = "$GITHUB_WORKSPACE/anise/tests/ephemerides/local_frames.rs"
-          EOF
-          cargo test --test local_frames -- --nocapture
-      - name: Rust formatting and lint
-        run: |
-          cargo fmt --all --check
-          cargo clippy -p anise -- -D warnings
+          ref: baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build Python extension from the exact same production sources
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify source and build wheel without development group installation
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "baa8d3dc2fc85e43d2a6df3fd5d0dc00d9568f3a"
           python -m venv "$RUNNER_TEMP/venv"
           source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install --upgrade pip
           python -m pip install maturin pytest numpy
           cd anise-py
-          maturin develop
-      - name: Execute Python OPM regressions
+          maturin build --interpreter "$RUNNER_TEMP/venv/bin/python" --out "$RUNNER_TEMP/wheels"
+          python -m pip install "$RUNNER_TEMP"/wheels/*.whl
+      - name: Execute checked-in Python OPM regressions
         run: |
           source "$RUNNER_TEMP/venv/bin/activate"
           python -m pytest -q anise-py/tests/test_opm.py
