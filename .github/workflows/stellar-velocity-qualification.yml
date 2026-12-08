@@ -1,0 +1,23 @@
+name: Focused stellar velocity qualification
+on:
+  push:
+    branches:
+      - qualification/stellar-velocity-20261208
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RUST_BACKTRACE: 1
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-anise
+      - name: Native analytic derivative
+        run: cargo test -p anise --lib stellar_state_derivative_kinematic_control -- --nocapture
+      - name: Existing DE440s reference regression
+        run: cargo test -p anise de440s_translation_verif_aberrations -- --nocapture
+      - name: Fresh CSPICE comparison (48 states)
+        run: cargo test -p anise stellar_velocity_cspice_oracle -- --ignored --test-threads=1 --nocapture
