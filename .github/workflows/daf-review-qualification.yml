@@ -26,6 +26,8 @@ jobs:
           cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
   workspace:
     runs-on: ubuntu-latest
+    env:
+      LAGRANGE_BSP: gmat-lagrange.bsp
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-anise
