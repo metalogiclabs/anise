@@ -329,7 +329,6 @@ pub fn stellar_aberration(
     Ok(app_target_pos_km)
 }
 
-
 /// Time derivative of the stellar-aberration position map. The observer
 /// acceleration is expressed in the same inertial frame as the velocity.
 /// The caller first validates the inputs via `stellar_aberration`.
