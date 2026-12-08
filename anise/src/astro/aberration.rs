@@ -329,6 +329,63 @@ pub fn stellar_aberration(
     Ok(app_target_pos_km)
 }
 
+
+/// Time derivative of the stellar-aberration position map. The observer
+/// acceleration is expressed in the same inertial frame as the velocity.
+/// The caller first validates the inputs via `stellar_aberration`.
+pub(crate) fn stellar_aberration_velocity(
+    relative_pos: Vector3,
+    relative_vel: Vector3,
+    observer_vel: Vector3,
+    observer_accel: Vector3,
+    ab_corr: Aberration,
+) -> Vector3 {
+    let range = relative_pos.norm();
+    if range == 0.0 {
+        // No line of sight at zero range; preserve the existing zero-range
+        // behavior rather than normalizing a zero vector.
+        return relative_vel;
+    }
+    let sign = if ab_corr.transmit_mode { -1.0 } else { 1.0 };
+    let beta = observer_vel * (sign / SPEED_OF_LIGHT_KM_S);
+    let beta_dot = observer_accel * (sign / SPEED_OF_LIGHT_KM_S);
+    let u = relative_pos / range;
+    let range_dot = u.dot(&relative_vel);
+    let u_dot = (relative_vel - u * range_dot) / range;
+    let projection = u.dot(&beta);
+    let projection_dot = u_dot.dot(&beta) + u.dot(&beta_dot);
+    let transverse = beta - u * projection;
+    let transverse_dot = beta_dot - u_dot * projection - u * projection_dot;
+    let cosine = (1.0 - transverse.norm_squared()).sqrt();
+    let cosine_dot = -transverse.dot(&transverse_dot) / cosine;
+    // Apparent direction = cosine * u + transverse.
+    range_dot * (cosine * u + transverse)
+        + range * (cosine_dot * u + cosine * u_dot + transverse_dot)
+}
+
+#[test]
+fn stellar_state_derivative_kinematic_control() {
+    let r = Vector3::new(2.1e8, -3.0e7, 1.5e7);
+    let v = Vector3::new(12.0, -19.0, 3.0);
+    let a = Vector3::new(-5.0e-6, 3.0e-6, 2.0e-7);
+    for correction in [Aberration::CN_S.unwrap(), Aberration::XCN_S.unwrap()] {
+        for observer_v in [
+            Vector3::new(0.0, 29.0, 3.0),
+            Vector3::zeros(),
+            r.normalize() * 29.0,
+        ] {
+            let f = |dt: f64| {
+                stellar_aberration(r + v * dt, observer_v + a * dt, correction).unwrap()
+            };
+            let h = 10.0;
+            let expected = (f(-2.0 * h) - 8.0 * f(-h) + 8.0 * f(h) - f(2.0 * h))
+                / (12.0 * h);
+            let actual = stellar_aberration_velocity(r, v, observer_v, a, correction);
+            assert!((actual - expected).norm() < 1e-7, "{actual} vs {expected}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod ut_aberration {
     #[test]
