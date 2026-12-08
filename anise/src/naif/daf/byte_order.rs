@@ -40,21 +40,12 @@ fn pointer(bytes: &[u8], offset: usize, endian: Endian, limit: usize) -> Result<
     Ok(value as usize)
 }
 
-/// Return a DAF/SPK or DAF/PCK encoded in the requested IEEE byte order.
-///
-/// This works in either direction on either host byte order. Only numerical words
-/// are reversed: comments, names, FTP markers, padding and unused bytes are kept.
-/// SPK summaries require ND=2/NI=6; binary PCK summaries require ND=2/NI=5.
-/// Other DAF architectures and non-IEEE encodings are not supported.
-///
-/// The entire summary chain and array bounds are checked before producing output.
-/// This validates the DAF container, not the semantics of every SPK/PCK data type.
+/// Convert a DAF/SPK or DAF/PCK to the requested IEEE byte order.
+/// Only numerical words are swapped; character records and padding are preserved.
 pub fn convert_daf_endianness(bytes: &[u8], target: Endian) -> Result<Vec<u8>, DAFError> {
-    let header = bytes
-        .get(..FileRecord::SIZE)
-        .ok_or(DAFError::ByteOrder {
-            reason: "truncated file record",
-        })?;
+    let header = bytes.get(..FileRecord::SIZE).ok_or(DAFError::ByteOrder {
+        reason: "truncated file record",
+    })?;
     let record = FileRecord::read_from_bytes(header).map_err(|_| DAFError::ByteOrder {
         reason: "invalid file record",
     })?;
@@ -132,8 +123,8 @@ pub fn convert_daf_endianness(bytes: &[u8], target: Endian) -> Result<Vec<u8>, D
         for index in 0..count {
             let descriptor = start + 24 + index * summary_size;
             let ints = descriptor + 16;
-            let first_word = uint(bytes, ints + (ni - 2) * 4, source) as usize;
-            let last_word = uint(bytes, ints + (ni - 1) * 4, source) as usize;
+            let first_word = uint(bytes, ints + (ni - 2) * 4, source)?;
+            let last_word = uint(bytes, ints + (ni - 1) * 4, source)?;
             if first_word == 0 || last_word < first_word || last_word >= free {
                 return Err(DAFError::ByteOrder {
                     reason: "invalid array address bounds",
