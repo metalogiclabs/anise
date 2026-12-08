@@ -324,14 +324,39 @@ fn test_foreign_daf_crc32() {
     } else {
         "../data/gmat-hermite.bsp"
     };
-    let bytes = std::fs::read(filename).unwrap();
-    let file_crc = crc32fast::hash(&bytes);
-    let daf = SPK::parse(bytes.clone().into()).unwrap();
-    let resident_crc = crc32fast::hash(&daf.bytes);
+    use anise::errors::IntegrityError;
+    use anise::naif::daf::{DAFError, file_record::FileRecordError};
 
+    let bytes = bytes::Bytes::from(std::fs::read(filename).unwrap());
+    let file_crc = crc32fast::hash(&bytes);
+    assert_eq!(
+        SPK::check_then_parse(bytes.clone(), file_crc.wrapping_add(1)),
+        Err(DAFError::DAFIntegrity {
+            source: IntegrityError::ChecksumInvalid {
+                expected: Some(file_crc.wrapping_add(1)),
+                computed: file_crc,
+            },
+        })
+    );
+    assert!(matches!(
+        SPK::check_then_parse(bytes.clone(), file_crc),
+        Err(DAFError::FileRecord {
+            source: FileRecordError::WrongEndian,
+            ..
+        })
+    ));
+
+    let daf = SPK::parse(bytes).unwrap();
+    let resident_crc = daf.crc32();
     assert_ne!(file_crc, resident_crc);
-    assert!(SPK::check_then_parse(bytes.clone().into(), file_crc).is_err());
-    let checked = SPK::check_then_parse(bytes.into(), resident_crc).unwrap();
+    let native = daf.bytes;
+    let native_ptr = native.as_ptr();
+    let checked = SPK::check_then_parse(native, resident_crc).unwrap();
+    assert_eq!(checked.bytes.as_ptr(), native_ptr);
     assert_eq!(checked.crc32, Some(resident_crc));
     assert!(checked.scrub().is_ok());
+
+    let mut checked = checked.to_mutable();
+    checked.bytes[0] ^= 1;
+    assert!(checked.scrub().is_err());
 }

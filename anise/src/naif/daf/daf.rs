@@ -616,37 +616,29 @@ impl<R: NAIFSummaryRecord, B: MutKind> GenericDAF<R, B> {
 }
 
 impl<R: NAIFSummaryRecord> DAF<R> {
-    fn normalize_byte_order(bytes: Bytes) -> Result<Bytes, DAFError> {
+    /// Parse a SPICE DAF. Foreign IEEE byte order is converted to native order.
+    ///
+    /// Conversion changes the underlying bytes and their CRC32.
+    pub fn parse(bytes: Bytes) -> Result<Self, DAFError> {
         use crate::naif::Endian;
+
         let native = Endian::u64_native();
         let foreign = match bytes.get(88..96) {
             Some(b"BIG-IEEE") => native != Endian::Big,
             Some(b"LTL-IEEE") => native != Endian::Little,
             _ => false,
         };
-        if foreign {
+        let bytes = if foreign {
             let converted = super::convert_daf_endianness(&bytes, native)?;
-            warn!("DAF byte order differs from this platform; CRC32 is computed after conversion");
-            Ok(Bytes::from(converted))
+            warn!("DAF byte order differs from this platform; conversion changes the CRC32");
+            Bytes::from(converted)
         } else {
-            Ok(bytes)
-        }
+            bytes
+        };
+        Self::parse_native(bytes)
     }
 
-    /// Parse the provided bytes as a SPICE Double Array File.
-    ///
-    /// # DAF File Structure
-    /// A DAF is composed of three main parts:
-    /// 1.  **File Record:** The first record (1024 bytes) of the file. It contains metadata about the file, such as the endianness, the number of records, and pointers to the other sections.
-    /// 2.  **Comment Area:** An optional area for storing comments.
-    /// 3.  **Summary/Name Records and Data:** The remaining records contain the summary records, name records, and the actual data arrays. The file record contains pointers to the start of these sections.
-    ///
-    /// # Parsing Process
-    /// 1.  The entire file is read into a `Bytes` object.
-    /// 2.  The CRC32 checksum of the bytes is computed.
-    /// 3.  The `file_record` and `name_record` are parsed to ensure the file is a valid DAF.
-    pub fn parse(bytes: Bytes) -> Result<Self, DAFError> {
-        let bytes = Self::normalize_byte_order(bytes)?;
+    fn parse_native(bytes: Bytes) -> Result<Self, DAFError> {
         // Check that the file record and name record can be parsed successfully.
         // This validates that the file is a DAF and that the endianness is correct.
         let file_record = file_record::<R>(&bytes[..])?;
@@ -715,10 +707,11 @@ impl<R: NAIFSummaryRecord> DAF<R> {
         Ok(me)
     }
 
-    /// Parse the DAF only if the CRC32 of the resident data matches the expected checksum.
-    /// For foreign byte order, the expected CRC32 must be that of the converted bytes.
+    /// Verify the supplied bytes against the expected CRC32 before parsing.
+    ///
+    /// Checked loading requires native byte order. Convert foreign files explicitly
+    /// and provide the checksum of the converted file.
     pub fn check_then_parse(bytes: Bytes, expected: u32) -> Result<Self, DAFError> {
-        let bytes = Self::normalize_byte_order(bytes)?;
         let computed = crc32fast::hash(&bytes);
         if computed != expected {
             return Err(DAFError::DAFIntegrity {
@@ -729,7 +722,17 @@ impl<R: NAIFSummaryRecord> DAF<R> {
             });
         }
 
-        let mut me = Self::parse(bytes)?;
+        let mut me = Self::parse_native(bytes).inspect_err(|err| {
+            if matches!(
+                err,
+                DAFError::FileRecord {
+                    source: FileRecordError::WrongEndian,
+                    ..
+                }
+            ) {
+                warn!("Convert the DAF to native byte order before checked loading; its CRC32 will change");
+            }
+        })?;
         me.crc32 = Some(computed);
         Ok(me)
     }
@@ -751,7 +754,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
         Self::parse(bytes)
     }
 
-    /// Loads the provided path on the heap and parse if the CRC32 matches the expected one.
+    /// Load a native-order DAF if the file's CRC32 matches the expected value.
     pub fn load_with_check(path: &str, expected: u32) -> Result<Self, DAFError> {
         let bytes = match std::fs::read(path) {
             Err(e) => {
