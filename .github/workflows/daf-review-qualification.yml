@@ -24,6 +24,15 @@ jobs:
           ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
           ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
           cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+  workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-anise
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py --release
+      - run: cargo build -p anise --features embed_ephem
+      - run: cargo test -p anise --no-run --no-default-features
   deep-impact:
     runs-on: ubuntu-latest
     steps:

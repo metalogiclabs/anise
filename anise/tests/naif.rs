@@ -365,8 +365,7 @@ fn test_foreign_daf_crc32() {
 fn test_deep_impact_type8() {
     // NAIF Deep Impact archive, di_finalenc_nav_v1.bsp (BIG-IEEE).
     // Reference: BINGO conversion to LTL-IEEE, then SpiceyPy spkgeo(-140, et, "J2000", 1000093).
-    let almanac =
-        Almanac::default().with_spk(SPK::load("../data/di_finalenc_nav_v1.bsp").unwrap());
+    let almanac = Almanac::default().with_spk(SPK::load("../data/di_finalenc_nav_v1.bsp").unwrap());
     let target = Frame::from_ephem_icrs(-140);
     let center = Frame::from_ephem_icrs(1000093);
     let reference: [(f64, [f64; 6]); 3] = [
