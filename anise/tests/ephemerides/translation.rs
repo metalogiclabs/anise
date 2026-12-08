@@ -755,3 +755,55 @@ fn stellar_velocity_cspice_oracle() {
     // Provisional numerical acceptance threshold, not a mission tolerance.
     assert!(maximum < 1e-6, "maximum stellar velocity error {maximum} km/s");
 }
+
+#[test]
+fn stellar_velocity_coverage_edges() {
+    use anise::constants::frames::SSB_ICRS;
+    use anise::time::Unit;
+
+    let ctx = Almanac::new("../data/de440s.bsp").unwrap();
+    let (start, end) = ctx.spk_domain(399).unwrap();
+    let step = 1.0 * Unit::Second;
+    for (epoch, direction) in [
+        (start + 0.25 * Unit::Second, 1.0_f64),
+        (end - 0.25 * Unit::Second, -1.0_f64),
+    ] {
+        // The observer's missing neighbor must really be outside coverage.
+        assert!(
+            ctx.translate(EARTH_ICRS, SSB_ICRS, epoch - direction * step, None)
+                .is_err()
+        );
+        assert!(
+            ctx.translate(EARTH_ICRS, SSB_ICRS, epoch + direction * step, None)
+                .is_ok()
+        );
+        // The SSB target has no finite ephemeris coverage boundary. This
+        // isolates the observer acceleration stencil, not target light time.
+        for correction in [Aberration::CN_S, Aberration::XCN_S] {
+            let state = ctx
+                .translate(SSB_ICRS, EARTH_ICRS, epoch, correction)
+                .unwrap();
+            let p1 = ctx
+                .translate(SSB_ICRS, EARTH_ICRS, epoch + direction * step, correction)
+                .unwrap()
+                .radius_km;
+            let p2 = ctx
+                .translate(
+                    SSB_ICRS,
+                    EARTH_ICRS,
+                    epoch + 2.0 * direction * step,
+                    correction,
+                )
+                .unwrap()
+                .radius_km;
+            let expected = (4.0 * (p1 - state.radius_km) - (p2 - state.radius_km))
+                / (2.0 * direction);
+            let error = (expected - state.velocity_km_s).norm();
+            println!("COVERAGE_EDGE {epoch} {correction:?}: {error:.9e} km/s");
+            assert!(error < 1e-6, "edge derivative error {error} km/s");
+        }
+        let zero = ctx.translate(EARTH_ICRS, EARTH_ICRS, epoch, Aberration::CN_S).unwrap();
+        assert_eq!(zero.radius_km, Vector3::zeros());
+        assert_eq!(zero.velocity_km_s, Vector3::zeros());
+    }
+}
