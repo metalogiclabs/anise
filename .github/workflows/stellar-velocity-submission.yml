@@ -1,0 +1,53 @@
+name: Stellar velocity submission gate
+on:
+  push:
+    branches:
+      - qualification/stellar-velocity-submission-20261208
+permissions:
+  contents: read
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy -p anise -- -D warnings
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      RUST_BACKTRACE: 1
+      LAGRANGE_BSP: gmat-lagrange.bsp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-anise
+      - name: Exact-source regression and CSPICE checks
+        shell: bash
+        run: |
+          set -o pipefail
+          sha256sum anise/src/astro/aberration.rs anise/src/ephemerides/translations.rs anise/tests/ephemerides/translation.rs
+          cargo test -p anise --lib stellar_state_derivative_kinematic_control -- --nocapture
+          cargo test -p anise de440s_translation_verif_aberrations -- --nocapture
+          cargo test -p anise stellar_velocity_coverage_edges -- --nocapture | tee /tmp/stellar-edges.log
+          cargo test -p anise stellar_velocity_cspice_oracle -- --ignored --test-threads=1 --nocapture | tee /tmp/stellar-oracle.log
+          grep -F '48 CSPICE comparisons: maximum' /tmp/stellar-oracle.log
+      - name: Full ANISE library unit tests
+        run: cargo test -p anise --lib -- --test-threads=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-stellar-evidence
+          path: |
+            /tmp/stellar-*.log
+            Cargo.lock
