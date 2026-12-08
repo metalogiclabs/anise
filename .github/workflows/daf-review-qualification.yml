@@ -1,0 +1,53 @@
+name: DAF maintainer review qualification
+on:
+  push:
+    branches: [qualification/daf-review-20261208]
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p anise -- -D warnings
+      - run: cargo test -p anise --test naif -- --nocapture
+      - run: cargo test -p anise load_big_endian -- --nocapture
+      - run: cargo test -p anise crc32_errors -- --nocapture
+      - run: |
+          cargo build -p anise-cli
+          ./target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/gmat-big.bsp big
+          ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
+          ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
+          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+  deep-impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install maturin numpy spiceypy
+      - run: |
+          curl -fL --retry 2 --max-time 120 https://naif.jpl.nasa.gov/pub/naif/utilities/PC_Linux_64bit/bingo -o /tmp/bingo
+          chmod +x /tmp/bingo
+          mkdir -p /tmp/deep-impact
+          curl -fL --retry 2 --max-time 120 https://naif.jpl.nasa.gov/pub/naif/pds/data/di-c-spice-6-v1.0/disp_1000/data/spk/di_finalenc_nav_v1.bsp -o /tmp/deep-impact/original.bsp
+          echo '7b5aae227a0716faf168628a9010c9d681b8d8a21c1b6cd3f10099cd35d502eb  /tmp/deep-impact/original.bsp' | sha256sum -c -
+          /tmp/bingo /tmp/deep-impact/original.bsp /tmp/deep-impact/little.bsp
+          echo '634f6b5ca56882011114141a4d486aed41e752da714dceceefca646314dae523  /tmp/deep-impact/little.bsp' | sha256sum -c -
+          python contributor-evidence/deep_impact_type8.py reference
+      - run: |
+          cd anise-py
+          maturin build --release --out /tmp/anise-wheel
+          pip install --no-deps --force-reinstall /tmp/anise-wheel/*.whl
+      - run: python contributor-evidence/deep_impact_type8.py compare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deep-impact-replay
+          path: /tmp/deep-impact/receipt.json
