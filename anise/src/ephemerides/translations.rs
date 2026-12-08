@@ -14,7 +14,7 @@ use super::EphemerisError;
 use super::EphemerisPhysicsSnafu;
 use crate::almanac::Almanac;
 use crate::astro::Aberration;
-use crate::astro::aberration::stellar_aberration;
+use crate::astro::aberration::{stellar_aberration, stellar_aberration_velocity};
 use crate::constants::SPEED_OF_LIGHT_KM_S;
 use crate::constants::frames::SSB_ICRS;
 use crate::hifitime::Epoch;
@@ -184,10 +184,34 @@ impl Almanac {
 
                 // If stellar aberration correction is requested, apply it now.
                 if ab_corr.stellar {
-                    rel_pos_km = stellar_aberration(rel_pos_km, obs_ssb_vel_km_s, ab_corr)
+                    let corrected_pos = stellar_aberration(rel_pos_km, obs_ssb_vel_km_s, ab_corr)
                         .context(EphemerisPhysicsSnafu {
                             action: "computing stellar aberration",
                         })?;
+                    if rel_pos_km.norm() != 0.0 {
+                        // Estimate the observer's inertial acceleration using
+                        // geometric ephemeris velocities. At a coverage edge,
+                        // use a one-sided derivative if one neighbor is available.
+                        let h = 1.0 * TimeUnit::Second;
+                        let before = self.translate(observer_frame, SSB_ICRS, epoch - h, None);
+                        let after = self.translate(observer_frame, SSB_ICRS, epoch + h, None);
+                        let acceleration = match (before, after) {
+                            (Ok(before), Ok(after)) => {
+                                (after.velocity_km_s - before.velocity_km_s) / 2.0
+                            }
+                            (Err(_), Ok(after)) => after.velocity_km_s - obs_ssb_vel_km_s,
+                            (Ok(before), Err(_)) => obs_ssb_vel_km_s - before.velocity_km_s,
+                            (Err(error), Err(_)) => return Err(error),
+                        };
+                        rel_vel_km_s = stellar_aberration_velocity(
+                            rel_pos_km,
+                            rel_vel_km_s,
+                            obs_ssb_vel_km_s,
+                            acceleration,
+                            ab_corr,
+                        );
+                    }
+                    rel_pos_km = corrected_pos;
                 }
 
                 Ok(CartesianState {
