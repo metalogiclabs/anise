@@ -189,18 +189,30 @@ impl Almanac {
                             action: "computing stellar aberration",
                         })?;
                     if rel_pos_km.norm() != 0.0 {
-                        // Estimate the observer's inertial acceleration using
-                        // geometric ephemeris velocities. At a coverage edge,
-                        // use a one-sided derivative if one neighbor is available.
+                        // Follow SPICE's centered one-second velocity derivative.
+                        // At a coverage edge, use a quadratic one-sided estimate
+                        // from the available side instead of silently assuming
+                        // zero acceleration.
                         let h = 1.0 * TimeUnit::Second;
+                        let half_h = 0.5 * TimeUnit::Second;
                         let before = self.translate(observer_frame, SSB_ICRS, epoch - h, None);
                         let after = self.translate(observer_frame, SSB_ICRS, epoch + h, None);
                         let acceleration = match (before, after) {
                             (Ok(before), Ok(after)) => {
                                 (after.velocity_km_s - before.velocity_km_s) / 2.0
                             }
-                            (Err(_), Ok(after)) => after.velocity_km_s - obs_ssb_vel_km_s,
-                            (Ok(before), Err(_)) => obs_ssb_vel_km_s - before.velocity_km_s,
+                            (Err(_), Ok(after)) => {
+                                let mid =
+                                    self.translate(observer_frame, SSB_ICRS, epoch + half_h, None)?;
+                                4.0 * (mid.velocity_km_s - obs_ssb_vel_km_s)
+                                    - (after.velocity_km_s - obs_ssb_vel_km_s)
+                            }
+                            (Ok(before), Err(_)) => {
+                                let mid =
+                                    self.translate(observer_frame, SSB_ICRS, epoch - half_h, None)?;
+                                4.0 * (obs_ssb_vel_km_s - mid.velocity_km_s)
+                                    - (obs_ssb_vel_km_s - before.velocity_km_s)
+                            }
                             (Err(error), Err(_)) => return Err(error),
                         };
                         rel_vel_km_s = stellar_aberration_velocity(
