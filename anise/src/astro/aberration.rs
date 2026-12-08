@@ -373,12 +373,10 @@ fn stellar_state_derivative_kinematic_control() {
             Vector3::zeros(),
             r.normalize() * 29.0,
         ] {
-            let f = |dt: f64| {
-                stellar_aberration(r + v * dt, observer_v + a * dt, correction).unwrap()
-            };
+            let f =
+                |dt: f64| stellar_aberration(r + v * dt, observer_v + a * dt, correction).unwrap();
             let h = 10.0;
-            let expected = (f(-2.0 * h) - 8.0 * f(-h) + 8.0 * f(h) - f(2.0 * h))
-                / (12.0 * h);
+            let expected = (f(-2.0 * h) - 8.0 * f(-h) + 8.0 * f(h) - f(2.0 * h)) / (12.0 * h);
             let actual = stellar_aberration_velocity(r, v, observer_v, a, correction);
             assert!((actual - expected).norm() < 1e-7, "{actual} vs {expected}");
         }

@@ -753,7 +753,10 @@ fn stellar_velocity_cspice_oracle() {
     }
     println!("48 CSPICE comparisons: maximum {maximum:.9e} km/s");
     // Provisional numerical acceptance threshold, not a mission tolerance.
-    assert!(maximum < 1e-6, "maximum stellar velocity error {maximum} km/s");
+    assert!(
+        maximum < 1e-6,
+        "maximum stellar velocity error {maximum} km/s"
+    );
 }
 
 #[test]
@@ -783,7 +786,12 @@ fn stellar_velocity_coverage_edges() {
                 .translate(SSB_ICRS, EARTH_ICRS, epoch, correction)
                 .unwrap();
             let p1 = ctx
-                .translate(SSB_ICRS, EARTH_ICRS, epoch + direction * Unit::Second, correction)
+                .translate(
+                    SSB_ICRS,
+                    EARTH_ICRS,
+                    epoch + direction * Unit::Second,
+                    correction,
+                )
                 .unwrap()
                 .radius_km;
             let p2 = ctx
@@ -795,8 +803,8 @@ fn stellar_velocity_coverage_edges() {
                 )
                 .unwrap()
                 .radius_km;
-            let expected = (4.0 * (p1 - state.radius_km) - (p2 - state.radius_km))
-                / (2.0 * direction);
+            let expected =
+                (4.0 * (p1 - state.radius_km) - (p2 - state.radius_km)) / (2.0 * direction);
             let error = (expected - state.velocity_km_s).norm();
             println!("COVERAGE_EDGE {epoch} {correction:?}: {error:.9e} km/s");
             assert!(error < 1e-6, "edge derivative error {error} km/s");

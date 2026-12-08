@@ -186,8 +186,8 @@ impl Almanac {
                 if ab_corr.stellar {
                     let corrected_pos = stellar_aberration(rel_pos_km, obs_ssb_vel_km_s, ab_corr)
                         .context(EphemerisPhysicsSnafu {
-                            action: "computing stellar aberration",
-                        })?;
+                        action: "computing stellar aberration",
+                    })?;
                     if rel_pos_km.norm() != 0.0 {
                         // Follow SPICE's centered one-second velocity derivative.
                         // At a coverage edge, use a quadratic one-sided estimate
