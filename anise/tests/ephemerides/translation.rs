@@ -13,10 +13,10 @@ use anise::math::Vector3;
 use anise::prelude::*;
 
 // We achieve machine-precision zero error with SPICE on all of these tests with geometric and light-time corrections.
-// Stellar aberration velocity errors remain present, refer to https://github.com/nyx-space/anise/issues/157.
+// Stellar velocity regression: absolute error is checked separately below.
 const POSITION_EPSILON_KM: f64 = 2e-16;
 const VELOCITY_EPSILON_KM_S: f64 = 2e-16;
-const STELLAR_ABERRATION_VELOCITY_EPSILON_KM_S: f64 = 1e-4;
+const STELLAR_ABERRATION_VELOCITY_EPSILON_KM_S: f64 = 1e-7;
 
 #[test]
 fn de440s_translation_verif_venus2emb() {
@@ -602,6 +602,13 @@ fn de440s_translation_verif_aberrations() {
             (pos_km - case.pos_expct_km).norm()
         );
 
+        if case.correction.unwrap().stellar {
+            assert!(
+                (vel_km_s - case.vel_expct_km_s).norm() < STELLAR_ABERRATION_VELOCITY_EPSILON_KM_S,
+                "stellar velocity error: {} km/s",
+                (vel_km_s - case.vel_expct_km_s).norm()
+            );
+        }
         let epsilon = if case.correction.unwrap().stellar {
             STELLAR_ABERRATION_VELOCITY_EPSILON_KM_S
         } else {
@@ -706,4 +713,45 @@ fn type9_lagrange_query() {
         expected_vel_km_s,
         (state.velocity_km_s - expected_vel_km_s).norm()
     );
+}
+
+#[test]
+#[ignore = "CSPICE global kernel pool; run separately with one test thread"]
+fn stellar_velocity_cspice_oracle() {
+    let path = "../data/de440s.bsp";
+    let ctx = Almanac::new(path).unwrap();
+    spice::furnsh(path);
+    let mut maximum = 0.0_f64;
+    for day in [0.0, 1234.0, 7305.0, 14610.0] {
+        let epoch = Epoch::from_et_seconds(day * 86400.0);
+        for (target, observer, target_name, observer_name) in [
+            (MOON_ICRS, EARTH_MOON_BARYCENTER_ICRS, "301", "3"),
+            (VENUS_ICRS, EARTH_ICRS, "2", "399"),
+            (EARTH_ICRS, VENUS_ICRS, "399", "2"),
+        ] {
+            for correction in [
+                Aberration::LT_S,
+                Aberration::CN_S,
+                Aberration::XLT_S,
+                Aberration::XCN_S,
+            ] {
+                let state = ctx.translate(target, observer, epoch, correction).unwrap();
+                let name = format!("{:?}", correction.unwrap());
+                let (reference, _) = spice::spkezr(
+                    target_name,
+                    epoch.to_et_seconds(),
+                    "J2000",
+                    &name,
+                    observer_name,
+                );
+                let reference_v = Vector3::new(reference[3], reference[4], reference[5]);
+                let error = (state.velocity_km_s - reference_v).norm();
+                maximum = maximum.max(error);
+                println!("{day} {target_name} {observer_name} {name}: {error:.9e} km/s");
+            }
+        }
+    }
+    println!("48 CSPICE comparisons: maximum {maximum:.9e} km/s");
+    // Provisional numerical acceptance threshold, not a mission tolerance.
+    assert!(maximum < 1e-6, "maximum stellar velocity error {maximum} km/s");
 }
