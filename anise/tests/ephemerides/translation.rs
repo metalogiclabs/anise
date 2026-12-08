@@ -763,18 +763,17 @@ fn stellar_velocity_coverage_edges() {
 
     let ctx = Almanac::new("../data/de440s.bsp").unwrap();
     let (start, end) = ctx.spk_domain(399).unwrap();
-    let step = 1.0 * Unit::Second;
     for (epoch, direction) in [
         (start + 0.25 * Unit::Second, 1.0_f64),
         (end - 0.25 * Unit::Second, -1.0_f64),
     ] {
         // The observer's missing neighbor must really be outside coverage.
         assert!(
-            ctx.translate(EARTH_ICRS, SSB_ICRS, epoch - direction * step, None)
+            ctx.translate(EARTH_ICRS, SSB_ICRS, epoch - direction * Unit::Second, None)
                 .is_err()
         );
         assert!(
-            ctx.translate(EARTH_ICRS, SSB_ICRS, epoch + direction * step, None)
+            ctx.translate(EARTH_ICRS, SSB_ICRS, epoch + direction * Unit::Second, None)
                 .is_ok()
         );
         // The SSB target has no finite ephemeris coverage boundary. This
@@ -784,14 +783,14 @@ fn stellar_velocity_coverage_edges() {
                 .translate(SSB_ICRS, EARTH_ICRS, epoch, correction)
                 .unwrap();
             let p1 = ctx
-                .translate(SSB_ICRS, EARTH_ICRS, epoch + direction * step, correction)
+                .translate(SSB_ICRS, EARTH_ICRS, epoch + direction * Unit::Second, correction)
                 .unwrap()
                 .radius_km;
             let p2 = ctx
                 .translate(
                     SSB_ICRS,
                     EARTH_ICRS,
-                    epoch + 2.0 * direction * step,
+                    epoch + 2.0 * direction * Unit::Second,
                     correction,
                 )
                 .unwrap()
@@ -802,7 +801,9 @@ fn stellar_velocity_coverage_edges() {
             println!("COVERAGE_EDGE {epoch} {correction:?}: {error:.9e} km/s");
             assert!(error < 1e-6, "edge derivative error {error} km/s");
         }
-        let zero = ctx.translate(EARTH_ICRS, EARTH_ICRS, epoch, Aberration::CN_S).unwrap();
+        let zero = ctx
+            .translate(EARTH_ICRS, EARTH_ICRS, epoch, Aberration::CN_S)
+            .unwrap();
         assert_eq!(zero.radius_km, Vector3::zeros());
         assert_eq!(zero.velocity_km_s, Vector3::zeros());
     }
