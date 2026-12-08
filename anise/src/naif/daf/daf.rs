@@ -22,7 +22,7 @@ use core::fmt::Debug;
 use core::hash::Hash;
 use core::ops::Deref;
 use hifitime::{Epoch, Unit};
-use log::error;
+use log::{error, warn};
 use snafu::ResultExt;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -616,11 +616,20 @@ impl<R: NAIFSummaryRecord, B: MutKind> GenericDAF<R, B> {
 }
 
 impl<R: NAIFSummaryRecord> DAF<R> {
-    fn requires_byte_order_normalization(bytes: &[u8]) -> bool {
-        match bytes.get(88..96) {
-            Some(b"BIG-IEEE") => crate::naif::Endian::u64_native() != crate::naif::Endian::Big,
-            Some(b"LTL-IEEE") => crate::naif::Endian::u64_native() != crate::naif::Endian::Little,
+    fn normalize_byte_order(bytes: Bytes) -> Result<Bytes, DAFError> {
+        use crate::naif::Endian;
+        let native = Endian::u64_native();
+        let foreign = match bytes.get(88..96) {
+            Some(b"BIG-IEEE") => native != Endian::Big,
+            Some(b"LTL-IEEE") => native != Endian::Little,
             _ => false,
+        };
+        if foreign {
+            let converted = super::convert_daf_endianness(&bytes, native)?;
+            warn!("DAF byte order differs from this platform; CRC32 is computed after conversion");
+            Ok(Bytes::from(converted))
+        } else {
+            Ok(bytes)
         }
     }
 
@@ -637,17 +646,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
     /// 2.  The CRC32 checksum of the bytes is computed.
     /// 3.  The `file_record` and `name_record` are parsed to ensure the file is a valid DAF.
     pub fn parse(bytes: Bytes) -> Result<Self, DAFError> {
-        // Preserve native files (including their existing validation/error path).
-        // Normalize a foreign IEEE file once, then reuse borrowed native summaries
-        // and f64 slices throughout the existing numerical readers.
-        let bytes = if Self::requires_byte_order_normalization(&bytes) {
-            Bytes::from(super::convert_daf_endianness(
-                &bytes,
-                crate::naif::Endian::u64_native(),
-            )?)
-        } else {
-            bytes
-        };
+        let bytes = Self::normalize_byte_order(bytes)?;
         // Check that the file record and name record can be parsed successfully.
         // This validates that the file is a DAF and that the endianness is correct.
         let file_record = file_record::<R>(&bytes[..])?;
@@ -716,8 +715,10 @@ impl<R: NAIFSummaryRecord> DAF<R> {
         Ok(me)
     }
 
-    /// Parse the DAF only if the CRC32 checksum of the data is valid
+    /// Parse the DAF only if the CRC32 of the resident data matches the expected checksum.
+    /// For foreign byte order, the expected CRC32 must be that of the converted bytes.
     pub fn check_then_parse(bytes: Bytes, expected: u32) -> Result<Self, DAFError> {
+        let bytes = Self::normalize_byte_order(bytes)?;
         let computed = crc32fast::hash(&bytes);
         if computed != expected {
             return Err(DAFError::DAFIntegrity {
@@ -728,11 +729,8 @@ impl<R: NAIFSummaryRecord> DAF<R> {
             });
         }
 
-        let normalized = Self::requires_byte_order_normalization(&bytes);
         let mut me = Self::parse(bytes)?;
-        // The input checksum remains valid when no bytes were changed.
-        // Only foreign-endian input needs a second checksum for scrub().
-        me.crc32 = Some(if normalized { me.crc32() } else { computed });
+        me.crc32 = Some(computed);
         Ok(me)
     }
 

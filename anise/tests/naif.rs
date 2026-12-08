@@ -317,5 +317,21 @@ fn test_multisummary_daf_gh420() {
     println!("{q}");
 }
 
-#[path = "naif/daf_byte_order.rs"]
-mod daf_byte_order;
+#[test]
+fn test_foreign_daf_crc32() {
+    let filename = if cfg!(target_endian = "little") {
+        "../data/gmat-hermite-big-endian.bsp"
+    } else {
+        "../data/gmat-hermite.bsp"
+    };
+    let bytes = std::fs::read(filename).unwrap();
+    let file_crc = crc32fast::hash(&bytes);
+    let daf = SPK::parse(bytes.clone().into()).unwrap();
+    let resident_crc = crc32fast::hash(&daf.bytes);
+
+    assert_ne!(file_crc, resident_crc);
+    assert!(SPK::check_then_parse(bytes.clone().into(), file_crc).is_err());
+    let checked = SPK::check_then_parse(bytes.into(), resident_crc).unwrap();
+    assert_eq!(checked.crc32, Some(resident_crc));
+    assert!(checked.scrub().is_ok());
+}
