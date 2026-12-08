@@ -52,7 +52,7 @@ for row in reference["rows"]:
             xs = [float(i) for i in range(degree + 1)]
             x = (et - (first + start*h)) / h
             return np.array([neville(xs, data[:, k], x) for k in range(6)])
-        return np.array([spice.lgresp(degree+1, first+start*h, h, data[:,k].copy(), et) for k in range(6)])
+        return np.array([spice.lgresp(first+start*h, h, data[:,k].copy(), et) for k in range(6)])
     variants = {"native": native, "quantized_absolute": evaluate(qstep, "absolute"),
                 "raw_absolute": evaluate(step, "absolute"), "raw_relative": evaluate(step, "relative"),
                 "spice_equal_step": evaluate(step, "spice")}
