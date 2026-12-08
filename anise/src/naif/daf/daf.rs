@@ -630,7 +630,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
         };
         let bytes = if foreign {
             let converted = super::convert_daf_endianness(&bytes, native)?;
-            warn!("DAF byte order differs from this platform; conversion changes the CRC32");
+            warn!("DAF converted to native byte order; CRC32 is for the converted bytes");
             Bytes::from(converted)
         } else {
             bytes
@@ -730,7 +730,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
                     ..
                 }
             ) {
-                warn!("Convert the DAF to native byte order before checked loading; its CRC32 will change");
+                warn!("Convert the DAF to native byte order and recompute its CRC32");
             }
         })?;
         me.crc32 = Some(computed);
