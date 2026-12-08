@@ -1,0 +1,63 @@
+name: Stellar velocity causal qualification
+on:
+  push:
+    branches:
+      - qualification/stellar-velocity-final-20261208
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [base, candidate]
+    env:
+      CARGO_BUILD_JOBS: 2
+      RUST_BACKTRACE: 1
+      REVISION: ${{ matrix.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt, clippy
+      - name: Restore baseline production files with identical integration tests
+        if: matrix.revision == 'base'
+        run: git checkout d677715f3827dddf07f6bf7c64a6c49b6c998621 -- anise/src/astro/aberration.rs anise/src/ephemerides/translations.rs
+      - name: Causal qualification
+        shell: bash
+        run: |
+          set -o pipefail
+          git rev-parse HEAD
+          sha256sum anise/src/astro/aberration.rs anise/src/ephemerides/translations.rs anise/tests/ephemerides/translation.rs
+          if [ "$REVISION" = base ]; then
+            set +e
+            cargo test -p anise stellar_velocity_cspice_oracle -- --ignored --test-threads=1 --nocapture 2>&1 | tee /tmp/stellar-oracle.log
+            result=${PIPESTATUS[0]}
+            set -e
+            test "$result" -ne 0
+            grep -F '48 CSPICE comparisons: maximum' /tmp/stellar-oracle.log
+            grep -F 'maximum stellar velocity error' /tmp/stellar-oracle.log
+            grep -F '0 passed; 1 failed' /tmp/stellar-oracle.log
+          else
+            cargo test -p anise --lib stellar_state_derivative_kinematic_control -- --nocapture
+            cargo test -p anise de440s_translation_verif_aberrations -- --nocapture
+            cargo test -p anise stellar_velocity_coverage_edges -- --nocapture | tee /tmp/stellar-edges.log
+            cargo test -p anise stellar_velocity_cspice_oracle -- --ignored --test-threads=1 --nocapture | tee /tmp/stellar-oracle.log
+            grep -F '48 CSPICE comparisons: maximum' /tmp/stellar-oracle.log
+          fi
+      - name: Style and lints
+        if: matrix.revision == 'candidate'
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy -p anise -- -D warnings
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-${{ matrix.revision }}-evidence
+          path: |
+            /tmp/stellar-*.log
+            Cargo.lock
