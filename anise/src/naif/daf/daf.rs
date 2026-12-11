@@ -408,13 +408,20 @@ impl<R: NAIFSummaryRecord, B: MutKind> GenericDAF<R, B> {
         daf_idx: Option<usize>,
         idx: usize,
     ) -> Result<S, DAFError> {
-        let this_summary =
-            self.data_summaries(daf_idx)?
-                .get(idx)
-                .ok_or(DAFError::InvalidIndex {
-                    idx,
-                    kind: S::DATASET_NAME,
-                })?;
+        self.decode_nth(daf_idx, idx, S::DATASET_NAME, S::from_f64_slice)
+    }
+
+    pub(crate) fn decode_nth<'a, T>(
+        &'a self,
+        daf_idx: Option<usize>,
+        idx: usize,
+        kind: &'static str,
+        decode: fn(&'a [f64]) -> Result<T, DecodingError>,
+    ) -> Result<T, DAFError> {
+        let this_summary = self
+            .data_summaries(daf_idx)?
+            .get(idx)
+            .ok_or(DAFError::InvalidIndex { idx, kind })?;
 
         // Grab the data in native endianness
         if self.file_record()?.is_empty() || this_summary.is_empty() {
@@ -469,7 +476,7 @@ impl<R: NAIFSummaryRecord, B: MutKind> GenericDAF<R, B> {
         );
 
         // Convert it
-        S::from_f64_slice(data).context(DecodingDataSnafu { kind: R::NAME, idx })
+        decode(data).context(DecodingDataSnafu { kind: R::NAME, idx })
     }
 
     pub fn comments(&self) -> Result<Option<String>, DAFError> {
@@ -623,21 +630,21 @@ impl<R: NAIFSummaryRecord> DAF<R> {
         Self::parse_with_crc(bytes, None)
     }
 
-    fn parse_with_crc(mut bytes: Bytes, crc32: Option<u32>) -> Result<Self, DAFError> {
+    fn parse_with_crc(mut bytes: Bytes, mut crc32: Option<u32>) -> Result<Self, DAFError> {
         let file_record = match file_record::<R>(&bytes) {
-            Err(
-                err @ DAFError::FileRecord {
-                    source: FileRecordError::WrongEndian,
-                    ..
-                },
-            ) => {
-                if crc32.is_some() {
-                    warn!("Convert the DAF to native byte order and recompute its CRC32");
-                    return Err(err);
-                }
+            Err(DAFError::FileRecord {
+                source: FileRecordError::WrongEndian,
+                ..
+            }) => {
                 bytes = super::convert_daf_endianness(&bytes, crate::naif::Endian::u64_native())?
                     .into();
-                warn!("DAF converted to native byte order; CRC32 is for the converted bytes");
+                warn!(
+                    "DAF converted to native byte order. Its in-memory CRC32 differs from the file CRC32."
+                );
+                // Scrubbing checks the bytes that remain in memory.
+                if crc32.is_some() {
+                    crc32 = Some(crc32fast::hash(&bytes));
+                }
                 file_record::<R>(&bytes)?
             }
             result => result?,
@@ -708,8 +715,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
 
     /// Verify the supplied bytes against the expected CRC32 before parsing.
     ///
-    /// Checked loading requires native byte order. Convert foreign files explicitly
-    /// and provide the checksum of the converted file.
+    /// After byte-order conversion, scrubbing uses the CRC32 of the converted bytes.
     pub fn check_then_parse(bytes: Bytes, expected: u32) -> Result<Self, DAFError> {
         let computed = crc32fast::hash(&bytes);
         if computed != expected {
@@ -741,7 +747,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
         Self::parse(bytes)
     }
 
-    /// Load a native-order DAF if the file's CRC32 matches the expected value.
+    /// Load a DAF if the file's CRC32 matches the expected value.
     pub fn load_with_check(path: &str, expected: u32) -> Result<Self, DAFError> {
         let bytes = match std::fs::read(path) {
             Err(e) => {
@@ -833,7 +839,7 @@ mod daf_ut {
 
     use crate::{
         errors::{DecodingError, IntegrityError},
-        naif::daf::{DAFError, datatypes::HermiteSetType13, file_record::FileRecordError},
+        naif::daf::{DAFError, datatypes::HermiteSetType13},
         prelude::SPK,
     };
 
@@ -907,26 +913,23 @@ mod daf_ut {
     }
 
     #[test]
-    fn gh282_checked_load_preserves_bytes() {
+    fn gh282_foreign_file_crc32() {
         let path = if cfg!(target_endian = "little") {
             "../data/gmat-hermite-big-endian.bsp"
         } else {
             "../data/gmat-hermite.bsp"
         };
         let bytes = bytes::Bytes::from(std::fs::read(path).unwrap());
-        let crc = crc32fast::hash(&bytes);
+        let file_crc = crc32fast::hash(&bytes);
+        let checked = SPK::check_then_parse(bytes.clone(), file_crc).unwrap();
+        assert_ne!(checked.crc32(), file_crc);
         assert!(matches!(
-            SPK::check_then_parse(bytes.clone(), crc),
-            Err(DAFError::FileRecord {
-                source: FileRecordError::WrongEndian,
-                ..
+            SPK::check_then_parse(bytes, checked.crc32()),
+            Err(DAFError::DAFIntegrity {
+                source: IntegrityError::ChecksumInvalid { .. }
             })
         ));
 
-        let native = SPK::parse(bytes).unwrap();
-        assert_ne!(native.crc32(), crc);
-        let checked = SPK::check_then_parse(native.bytes.clone(), native.crc32()).unwrap();
-        assert_eq!(checked.bytes.as_ptr(), native.bytes.as_ptr());
         checked.scrub().unwrap();
         let mut changed = checked.to_mutable();
         changed.bytes[0] ^= 1;
