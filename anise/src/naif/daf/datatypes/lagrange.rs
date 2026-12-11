@@ -9,7 +9,7 @@
  */
 
 use core::fmt;
-use hifitime::Epoch;
+use hifitime::{Duration, Epoch, TimeUnits};
 use snafu::{ResultExt, ensure};
 
 use crate::{
@@ -28,10 +28,8 @@ use super::posvel::PositionVelocityRecord;
 
 #[derive(PartialEq)]
 pub struct LagrangeSetType8<'a> {
-    /// Ephemeris seconds past J2000, as stored in the DAF footer.
-    pub first_state_epoch_et_s: f64,
-    /// Sampling interval in seconds, as stored in the DAF footer.
-    pub step_size_s: f64,
+    pub first_state_epoch: Epoch,
+    pub step_size: Duration,
     pub degree: usize,
     pub num_records: usize,
     pub record_data: &'a [f64],
@@ -41,9 +39,9 @@ impl fmt::Display for LagrangeSetType8<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "Lagrange Type 8: start: {:E}\tstep: {} s\twindow size: {}\tnum records: {}\tlen data: {}",
-            Epoch::from_et_seconds(self.first_state_epoch_et_s),
-            self.step_size_s,
+            "Lagrange Type 8: start: {:E}\tstep: {}\twindow size: {}\tnum records: {}\tlen data: {}",
+            self.first_state_epoch,
+            self.step_size,
             self.degree,
             self.num_records,
             self.record_data.len()
@@ -51,11 +49,9 @@ impl fmt::Display for LagrangeSetType8<'_> {
     }
 }
 
-impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
-    type RecordKind = PositionVelocityRecord;
-    const DATASET_NAME: &'static str = "Lagrange Type 8";
-
-    fn from_f64_slice(slice: &'a [f64]) -> Result<Self, DecodingError> {
+impl<'a> LagrangeSetType8<'a> {
+    // Duration rounds to nanoseconds. Keep the original start and interval for SPK queries.
+    pub(crate) fn decode(slice: &'a [f64]) -> Result<(Self, f64, f64), DecodingError> {
         ensure!(
             slice.len() >= 5,
             TooFewDoublesSnafu {
@@ -76,6 +72,7 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
             });
         }
 
+        let first_state_epoch = Epoch::from_et_seconds(seconds_since_j2000);
         let step_size_s = slice[slice.len() - 3];
         if !step_size_s.is_finite() {
             return Err(DecodingError::Integrity {
@@ -86,6 +83,7 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
             });
         }
 
+        let step_size = step_size_s.seconds();
         // Bound the degree on the raw f64 rather than after the cast: a large value in the
         // footer saturates the usize cast, so `degree + 1` overflows before the window size
         // is compared to MAX_SAMPLES, and a negative or NaN value would land on zero instead.
@@ -117,37 +115,29 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
             }
         );
 
-        Ok(Self {
-            first_state_epoch_et_s: seconds_since_j2000,
-            step_size_s,
+        let data = Self {
+            first_state_epoch,
+            step_size,
             degree,
             num_records,
             record_data,
-        })
+        };
+        Ok((data, seconds_since_j2000, step_size_s))
     }
 
-    fn nth_record(&self, n: usize) -> Result<Self::RecordKind, DecodingError> {
-        let rcrd_len = 6;
-        Ok(Self::RecordKind::from_slice_f64(
-            self.record_data
-                .get(n * rcrd_len..(n + 1) * rcrd_len)
-                .ok_or(DecodingError::InaccessibleBytes {
-                    start: n * rcrd_len,
-                    end: (n + 1) * rcrd_len,
-                    size: self.record_data.len(),
-                })?,
-        ))
-    }
-
-    fn evaluate<S: NAIFSummaryRecord>(
+    pub(crate) fn interpolate(
         &self,
         epoch_et_s: f64,
-        _: &S,
+        file_sampling: Option<(f64, f64)>,
         compute_derivative: bool,
     ) -> Result<(Vector3, Vector3), InterpolationError> {
-        let t0 = self.first_state_epoch_et_s;
-        let h = self.step_size_s;
-
+        let (t0, h) = match file_sampling {
+            Some(sampling) => sampling,
+            None => (
+                self.first_state_epoch.to_et_seconds(),
+                self.step_size.to_seconds(),
+            ),
+        };
         if h.abs() < f64::EPSILON {
             return Err(InterpolationError::CorruptedData {
                 what: "step size is zero",
@@ -184,9 +174,14 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
         let last_idx = (first_idx + group_size as isize).min(self.num_records as isize);
         let actual_group_size = (last_idx - first_idx) as usize;
 
-        // Use local, equally spaced sample indices to avoid rounding absolute ET values.
-        let sample_index = (epoch_et_s - (t0 + first_idx as f64 * h)) / h;
-        let mut indices = [0.0; MAX_SAMPLES];
+        // SPK queries use local indices to avoid rounding absolute ET values.
+        // Standalone datasets retain the original arithmetic on their public fields.
+        let query = if file_sampling.is_some() {
+            (epoch_et_s - (t0 + first_idx as f64 * h)) / h
+        } else {
+            epoch_et_s
+        };
+        let mut nodes = [0.0; MAX_SAMPLES];
         let mut xs = [0.0; MAX_SAMPLES];
         let mut ys = [0.0; MAX_SAMPLES];
         let mut zs = [0.0; MAX_SAMPLES];
@@ -206,24 +201,60 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
                 vys[cno] = record.vy_km_s;
                 vzs[cno] = record.vz_km_s;
             }
-            indices[cno] = cno as f64;
+            nodes[cno] = if file_sampling.is_some() {
+                cno as f64
+            } else {
+                t0 + cur_idx as f64 * h
+            };
         }
 
-        let indices = &indices[..actual_group_size];
-        let x_km = lagrange_eval_no_deriv(indices, &xs[..actual_group_size], sample_index)?;
-        let y_km = lagrange_eval_no_deriv(indices, &ys[..actual_group_size], sample_index)?;
-        let z_km = lagrange_eval_no_deriv(indices, &zs[..actual_group_size], sample_index)?;
+        let nodes = &nodes[..actual_group_size];
+        let x_km = lagrange_eval_no_deriv(nodes, &xs[..actual_group_size], query)?;
+        let y_km = lagrange_eval_no_deriv(nodes, &ys[..actual_group_size], query)?;
+        let z_km = lagrange_eval_no_deriv(nodes, &zs[..actual_group_size], query)?;
 
         let vel_km_s = if compute_derivative {
-            let vx_km_s = lagrange_eval_no_deriv(indices, &vxs[..actual_group_size], sample_index)?;
-            let vy_km_s = lagrange_eval_no_deriv(indices, &vys[..actual_group_size], sample_index)?;
-            let vz_km_s = lagrange_eval_no_deriv(indices, &vzs[..actual_group_size], sample_index)?;
+            let vx_km_s = lagrange_eval_no_deriv(nodes, &vxs[..actual_group_size], query)?;
+            let vy_km_s = lagrange_eval_no_deriv(nodes, &vys[..actual_group_size], query)?;
+            let vz_km_s = lagrange_eval_no_deriv(nodes, &vzs[..actual_group_size], query)?;
             Vector3::new(vx_km_s, vy_km_s, vz_km_s)
         } else {
             Vector3::zeros()
         };
 
         Ok((Vector3::new(x_km, y_km, z_km), vel_km_s))
+    }
+}
+
+impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
+    type RecordKind = PositionVelocityRecord;
+    const DATASET_NAME: &'static str = "Lagrange Type 8";
+
+    fn from_f64_slice(slice: &'a [f64]) -> Result<Self, DecodingError> {
+        let (data, _, _) = Self::decode(slice)?;
+        Ok(data)
+    }
+
+    fn nth_record(&self, n: usize) -> Result<Self::RecordKind, DecodingError> {
+        let rcrd_len = 6;
+        Ok(Self::RecordKind::from_slice_f64(
+            self.record_data
+                .get(n * rcrd_len..(n + 1) * rcrd_len)
+                .ok_or(DecodingError::InaccessibleBytes {
+                    start: n * rcrd_len,
+                    end: (n + 1) * rcrd_len,
+                    size: self.record_data.len(),
+                })?,
+        ))
+    }
+
+    fn evaluate<S: NAIFSummaryRecord>(
+        &self,
+        epoch_et_s: f64,
+        _: &S,
+        compute_derivative: bool,
+    ) -> Result<(Vector3, Vector3), InterpolationError> {
+        self.interpolate(epoch_et_s, None, compute_derivative)
     }
 
     fn check_integrity(&self) -> Result<(), IntegrityError> {
@@ -581,6 +612,7 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType9<'a> {
 mod ut_lagrange {
     use super::*;
     use crate::naif::spk::summary::SPKSummaryRecord;
+    use hifitime::Epoch;
 
     #[test]
     fn rejects_oversized_window_without_overflow() {
@@ -702,7 +734,7 @@ mod ut_lagrange {
         let num_records = 100;
         let degree = 3;
         let h = 60.0;
-        let t0 = 0.0;
+        let t0 = Epoch::from_et_seconds(0.0);
 
         let mut record_data = Vec::with_capacity(num_records * 6);
         for i in 0..num_records {
@@ -717,8 +749,8 @@ mod ut_lagrange {
         }
 
         let dataset = LagrangeSetType8 {
-            first_state_epoch_et_s: t0,
-            step_size_s: h,
+            first_state_epoch: t0,
+            step_size: h.seconds(),
             degree,
             num_records,
             record_data: &record_data,
