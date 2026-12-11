@@ -566,6 +566,24 @@ mod dataset_ut {
     use super::{DataSet, DataSetT, Decode, Encode};
 
     #[test]
+    fn gh398_der_compatibility() {
+        use crate::structure::planetocentric::PlanetaryData;
+
+        // These datasets were encoded with der 0.7 before the upgrade.
+        fn check<T: DataSetT>(path: &str) {
+            let mut bytes = std::fs::read(path).unwrap();
+            let dataset = DataSet::<T>::from_der(&bytes).unwrap();
+            assert_eq!(dataset.to_der().unwrap(), bytes);
+            assert!(DataSet::<T>::from_der(&bytes[..bytes.len() - 1]).is_err());
+            bytes.push(0);
+            assert!(DataSet::<T>::from_der(&bytes).is_err());
+        }
+
+        check::<Quaternion>("../data/tests/der/moon_fk_de440-0.7.epa");
+        check::<PlanetaryData>("../data/tests/der/planetary-0.7.der");
+    }
+
+    #[test]
     fn gh850_nonplanetary_ids_are_independent() {
         fn check_ids<T: DataSetT>() {
             for ids in [[1, 2, 199, 299], [299, 199, 2, 1]] {
