@@ -134,7 +134,7 @@ impl FileRecord {
     }
 
     /// The byte order recorded in this file, independent of the current host.
-    pub fn byte_order(&self) -> Result<Endian, FileRecordError> {
+    pub(super) fn byte_order(&self) -> Result<Endian, FileRecordError> {
         let str_endianness = core::str::from_utf8(&self.endian_str).context(ParsingSnafu)?;
 
         let file_endian = if str_endianness == "LTL-IEEE" {

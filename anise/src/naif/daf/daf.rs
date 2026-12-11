@@ -620,33 +620,32 @@ impl<R: NAIFSummaryRecord> DAF<R> {
     ///
     /// Conversion changes the underlying bytes and their CRC32.
     pub fn parse(bytes: Bytes) -> Result<Self, DAFError> {
-        use crate::naif::Endian;
-
-        let native = Endian::u64_native();
-        let foreign = match bytes.get(88..96) {
-            Some(b"BIG-IEEE") => native != Endian::Big,
-            Some(b"LTL-IEEE") => native != Endian::Little,
-            _ => false,
-        };
-        let bytes = if foreign {
-            let converted = super::convert_daf_endianness(&bytes, native)?;
-            warn!("DAF converted to native byte order; CRC32 is for the converted bytes");
-            Bytes::from(converted)
-        } else {
-            bytes
-        };
-        Self::parse_native(bytes)
+        Self::parse_with_crc(bytes, None)
     }
 
-    fn parse_native(bytes: Bytes) -> Result<Self, DAFError> {
-        // Check that the file record and name record can be parsed successfully.
-        // This validates that the file is a DAF and that the endianness is correct.
-        let file_record = file_record::<R>(&bytes[..])?;
-        // Parse file record once.
+    fn parse_with_crc(mut bytes: Bytes, crc32: Option<u32>) -> Result<Self, DAFError> {
+        let file_record = match file_record::<R>(&bytes) {
+            Err(
+                err @ DAFError::FileRecord {
+                    source: FileRecordError::WrongEndian,
+                    ..
+                },
+            ) => {
+                if crc32.is_some() {
+                    warn!("Convert the DAF to native byte order and recompute its CRC32");
+                    return Err(err);
+                }
+                bytes = super::convert_daf_endianness(&bytes, crate::naif::Endian::u64_native())?
+                    .into();
+                warn!("DAF converted to native byte order; CRC32 is for the converted bytes");
+                file_record::<R>(&bytes)?
+            }
+            result => result?,
+        };
         let mut me = Self {
             file_record,
             bytes,
-            crc32: None,
+            crc32,
             index: HashMap::new(),
         };
         // Ensure tha twe can parse the first name record.
@@ -722,19 +721,7 @@ impl<R: NAIFSummaryRecord> DAF<R> {
             });
         }
 
-        let mut me = Self::parse_native(bytes).inspect_err(|err| {
-            if matches!(
-                err,
-                DAFError::FileRecord {
-                    source: FileRecordError::WrongEndian,
-                    ..
-                }
-            ) {
-                warn!("Convert the DAF to native byte order and recompute its CRC32");
-            }
-        })?;
-        me.crc32 = Some(computed);
-        Ok(me)
+        Self::parse_with_crc(bytes, Some(computed))
     }
 
     /// Loads the provided path on the heap and parse.
@@ -846,10 +833,7 @@ mod daf_ut {
 
     use crate::{
         errors::{DecodingError, IntegrityError},
-        naif::{
-            BPC,
-            daf::{DAFError, datatypes::HermiteSetType13, file_record::FileRecordError},
-        },
+        naif::daf::{DAFError, datatypes::HermiteSetType13, file_record::FileRecordError},
         prelude::SPK,
     };
 
@@ -916,11 +900,37 @@ mod daf_ut {
     #[test]
     fn load_big_endian() {
         let daf = SPK::load("../data/gmat-hermite-big-endian.bsp").unwrap();
-        assert!(!daf.data_summaries(None).unwrap().is_empty());
         assert!(
             daf.data_from_name::<HermiteSetType13>("SPK_SEGMENT")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn gh282_checked_load_preserves_bytes() {
+        let path = if cfg!(target_endian = "little") {
+            "../data/gmat-hermite-big-endian.bsp"
+        } else {
+            "../data/gmat-hermite.bsp"
+        };
+        let bytes = bytes::Bytes::from(std::fs::read(path).unwrap());
+        let crc = crc32fast::hash(&bytes);
+        assert!(matches!(
+            SPK::check_then_parse(bytes.clone(), crc),
+            Err(DAFError::FileRecord {
+                source: FileRecordError::WrongEndian,
+                ..
+            })
+        ));
+
+        let native = SPK::parse(bytes).unwrap();
+        assert_ne!(native.crc32(), crc);
+        let checked = SPK::check_then_parse(native.bytes.clone(), native.crc32()).unwrap();
+        assert_eq!(checked.bytes.as_ptr(), native.bytes.as_ptr());
+        checked.scrub().unwrap();
+        let mut changed = checked.to_mutable();
+        changed.bytes[0] ^= 1;
+        assert!(changed.scrub().is_err());
     }
 
     #[test]

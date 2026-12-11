@@ -209,38 +209,15 @@ impl<'a> NAIFDataSet<'a> for LagrangeSetType8<'a> {
             indices[cno] = cno as f64;
         }
 
-        let x_km = lagrange_eval_no_deriv(
-            &indices[..actual_group_size],
-            &xs[..actual_group_size],
-            sample_index,
-        )?;
-        let y_km = lagrange_eval_no_deriv(
-            &indices[..actual_group_size],
-            &ys[..actual_group_size],
-            sample_index,
-        )?;
-        let z_km = lagrange_eval_no_deriv(
-            &indices[..actual_group_size],
-            &zs[..actual_group_size],
-            sample_index,
-        )?;
+        let indices = &indices[..actual_group_size];
+        let x_km = lagrange_eval_no_deriv(indices, &xs[..actual_group_size], sample_index)?;
+        let y_km = lagrange_eval_no_deriv(indices, &ys[..actual_group_size], sample_index)?;
+        let z_km = lagrange_eval_no_deriv(indices, &zs[..actual_group_size], sample_index)?;
 
         let vel_km_s = if compute_derivative {
-            let vx_km_s = lagrange_eval_no_deriv(
-                &indices[..actual_group_size],
-                &vxs[..actual_group_size],
-                sample_index,
-            )?;
-            let vy_km_s = lagrange_eval_no_deriv(
-                &indices[..actual_group_size],
-                &vys[..actual_group_size],
-                sample_index,
-            )?;
-            let vz_km_s = lagrange_eval_no_deriv(
-                &indices[..actual_group_size],
-                &vzs[..actual_group_size],
-                sample_index,
-            )?;
+            let vx_km_s = lagrange_eval_no_deriv(indices, &vxs[..actual_group_size], sample_index)?;
+            let vy_km_s = lagrange_eval_no_deriv(indices, &vys[..actual_group_size], sample_index)?;
+            let vz_km_s = lagrange_eval_no_deriv(indices, &vzs[..actual_group_size], sample_index)?;
             Vector3::new(vx_km_s, vy_km_s, vz_km_s)
         } else {
             Vector3::zeros()

@@ -20,7 +20,7 @@ use snafu::prelude::*;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 pub(crate) const RCRD_LEN: usize = 1024;
-pub mod byte_order;
+mod byte_order;
 #[allow(clippy::module_inception)]
 pub mod daf;
 pub use byte_order::convert_daf_endianness;
