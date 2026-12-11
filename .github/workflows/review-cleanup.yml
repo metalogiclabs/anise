@@ -1,0 +1,24 @@
+name: EUTELSAT W4 frame comparison
+on:
+  push:
+    branches: [qualification/frame-opm-adf4232b]
+permissions:
+  contents: read
+env:
+  LAGRANGE_BSP: gmat-lagrange.bsp
+  RUST_BACKTRACE: 1
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install maturin pytest numpy
+      - run: |
+          cd anise-py
+          maturin build --release --out /tmp/anise-wheel
+          pip install --no-index --no-deps /tmp/anise-wheel/*.whl
+      - run: python contributor-evidence/eutelsat.py
