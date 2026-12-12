@@ -13,15 +13,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fb1ae3c3682ab1216d9237ddfe313683458b329b
-      - run: test "$(git rev-parse HEAD)" = "fb1ae3c3682ab1216d9237ddfe313683458b329b"
+          ref: 0677977c0dd274e4461ac62e54868be739810373
+      - run: test "$(git rev-parse HEAD)" = "0677977c0dd274e4461ac62e54868be739810373"
       - uses: ./.github/actions/setup-anise
         with:
           components: rustfmt, clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy -p anise -- -D warnings
       - run: cargo test -p anise --test lib ephemerides::transform -- --nocapture
+      - name: Check equatorial propagation and transport independently
+        run: |
+          cat > anise/tests/private_rates.rs <<'RS'
+          use anise::{constants::frames::EARTH_ICRS, ephemerides::ephemeris::LocalFrame, math::Vector3, prelude::*};
+          #[test]
+          fn rates() {
+              let t = Epoch::from_tdb_seconds(0.);
+              let earth = EARTH_ICRS.with_mu_km3_s2(343000.);
+              for (x,y) in [(1.,0.),(0.,1.),(-1.,0.),(0.,-1.),(0.6,0.8)] {
+                  for sign in [-1.,1.] {
+                      let u = Vector3::new(x,y,0.);
+                      let v = Vector3::new(-sign*y,sign*x,0.);
+                      let o = Orbit::new(7000.*x,7000.*y,0.,-3.5*sign*y,3.5*sign*x,0.,t,earth);
+                      let post = o.at_epoch(t + Unit::Millisecond * 1).unwrap();
+                      assert!((post.radius_km-o.radius_km-v*0.0035).norm()<1e-6);
+                      for (frame,axis,rate) in [(LocalFrame::NTW,Vector3::x(),0.002),(LocalFrame::LVLH,-Vector3::z(),0.0005)] {
+                          let d = o.dcm_to_inertial(frame).unwrap();
+                          assert!((d.rot_mat*axis-u).norm()<1e-12);
+                          assert!((d.rot_mat_dt.unwrap()*axis-v*rate).norm()<1e-8);
+                      }
+                  }
+              }
+              for speed in [0.,1.,-1.] {
+                  let o = Orbit::new(7000.,0.,0.,speed,0.,0.,t,earth);
+                  for f in [LocalFrame::NTW,LocalFrame::LVLH,LocalFrame::EQW,LocalFrame::PQW] {
+                      assert!(o.dcm3x3_to_inertial(f).is_err());
+                  }
+              }
+          }
+          RS
+          cargo test -p anise --test private_rates
+          rm anise/tests/private_rates.rs
       - run: cargo test --workspace --exclude anise-gui --exclude anise-py
+      - run: cargo test -p anise --test lib ephemerides::transform --release -- --nocapture
       - run: cargo test --workspace --exclude anise-gui --exclude anise-py --release
       - run: cargo build -p anise --features embed_ephem
       - run: cargo test -p anise --no-run --no-default-features
@@ -30,8 +63,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fb1ae3c3682ab1216d9237ddfe313683458b329b
-      - run: test "$(git rev-parse HEAD)" = "fb1ae3c3682ab1216d9237ddfe313683458b329b"
+          ref: 0677977c0dd274e4461ac62e54868be739810373
+      - run: test "$(git rev-parse HEAD)" = "0677977c0dd274e4461ac62e54868be739810373"
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
@@ -42,3 +75,14 @@ jobs:
           maturin build --release --out /tmp/anise-wheel
           pip install --no-index --no-deps /tmp/anise-wheel/*.whl
       - run: python -m pytest anise-py/tests/test_opm.py -q
+
+      - run: |
+          cd /tmp
+          python - <<'PY'
+          from anise.astro import LocalFrame as F
+          assert F("VNC") != F.TNW
+          assert F("LVLH") != F("LVLH_INERTIAL")
+          assert F("NTW") != F("NTW_INERTIAL")
+          assert F("NTW") == F.NTW
+          assert F("LVLH") == F.LVLH
+          PY
