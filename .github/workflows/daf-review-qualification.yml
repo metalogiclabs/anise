@@ -1,0 +1,149 @@
+name: ANISE 939 upstream validation and line coverage
+on:
+  push:
+    branches: [qualification/939-940-validate1]
+permissions:
+  contents: read
+env:
+  RUST_BACKTRACE: 1
+  RUST_LOG: info
+jobs:
+  validation:
+    name: Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          ref: 82fcae1c0b4f86a07f0990ca733ff804398fc4b5
+          fetch-depth: 3
+
+      - name: Setup ANISE tests
+        uses: ./.github/actions/setup-anise
+
+      - name: CLI SPK
+        run: |
+          cargo build -p anise-cli
+          ./target/debug/anise-cli inspect data/gmat-hermite.bsp
+          ./target/debug/anise-cli inspect data/de440.bsp
+
+      - name: CLI DAF byte order
+        run: |
+          ./target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/gmat-big.bsp big
+          ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
+          ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
+          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+
+      - name: Rust-SPICE occultation validation
+        run: cargo test validate_gh_283_multi_barycenter_and_los --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored
+
+      - name: Rust-SPICE JPL DE validation
+        run: RUST_BACKTRACE=1 cargo test validate_jplde --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE hermite validation
+        run: RUST_BACKTRACE=1 cargo test validate_hermite_type13_ --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE Lagrange validation
+        env:
+          LAGRANGE_BSP: gmat-lagrange.bsp
+        run: RUST_BACKTRACE=1 cargo test validate_lagrange_type9_with_varying_segment_sizes --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE Modified Difference validation
+        run: RUST_BACKTRACE=1 cargo test validate_modified_diff_type --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE PCK validation
+        run: RUST_BACKTRACE=1 cargo test validate_iau_rotation_to_parent --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --ignored
+
+      - name: Rust-SPICE BPC validation
+        run: |
+          RUST_BACKTRACE=1 cargo test validate_bpc_ --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+          RUST_BACKTRACE=1 cargo test de440s_translation_verif_venus2emb --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      # Now analyze the results and create pretty plots
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Validation analysis
+        run: |
+          cd anise/tests/test_analysis
+          pip install -r requirements.txt
+          python spk_validation_plots.py
+
+      - name: Save validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-artifacts
+          path: target/*.html
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 82fcae1c0b4f86a07f0990ca733ff804398fc4b5
+          fetch-depth: 3
+
+      - name: Setup ANISE tests
+        uses: ./.github/actions/setup-anise
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Generate coverage report
+        env:
+          LAGRANGE_BSP: gmat-lagrange.bsp
+          RUSTFLAGS: --cfg __ui_tests
+        run: |
+          cd anise # Prevent the workspace flag
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov test --no-report -- --test-threads=1
+          cargo llvm-cov test --no-report --tests -- compile_fail
+          cargo llvm-cov test --no-report validate_gh_283_multi_barycenter_and_los -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_iau_rotation_to_parent -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_bpc_to_iau_rotations -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440s_no_aberration --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440s_aberration_lt --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440_type3_no_aberration --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_hermite_type13_from_gmat --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_lagrange_type9_with_varying_segment_sizes --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_modified_diff_type01 --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_modified_diff_type21_ceres --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report ut_embed --features embed_ephem
+          cargo llvm-cov report --lcov > ../lcov.txt
+
+
+      - name: Report coverage for proposed Rust changes
+        run: |
+          git diff -U0 8f7d719c7d80e8ca2ec7039c8c95e6075f7876c7 HEAD -- anise/src > patch.diff
+          python - <<'PY'
+          import re, collections
+          added=set()
+          for line in open("patch.diff"):
+              if line.startswith("+++ b/"):
+                  path=line[6:].strip()
+              if line.startswith("@@ "):
+                  start,size=re.search(r"\+(\d+)(?:,(\d+))? @@",line).groups()
+                  added.update((path,n) for n in range(int(start),int(start)+int(size or 1)))
+          counts=collections.Counter()
+          for line in open("lcov.txt"):
+              if line.startswith("SF:"):
+                  path=line.strip().split("SF:")[1]
+                  path="anise/src/"+path.split("anise/src/",1)[1] if "anise/src/" in path else path
+              if line.startswith("DA:"):
+                  n,hits=map(int,line[3:].split(",")[:2])
+                  if (path,n) in added: counts[path,n]+=hits
+          assert len(counts)>0
+          for k,v in sorted(counts.items()):
+              if not v: print("Uncovered",*k)
+          print("Changed executable lines:",sum(v>0 for v in counts.values()),"/",len(counts))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lcov-daf
+          path: |
+            lcov.txt
+            patch.diff
