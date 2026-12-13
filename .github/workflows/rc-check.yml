@@ -1,0 +1,161 @@
+name: Earth kernel cross-check
+on:
+  push:
+    branches: [qualification/earth-rc-c7fdb42]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  earth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: results-rcjoint
+          run-id: 49171367476
+          github-token: ${{ github.token }}
+          path: /tmp/qualified
+      - run: |
+          pip install numpy spiceypy==8.4.0 "$(find /tmp/qualified -name '*.whl' -print -quit)"
+          test "$(git rev-parse HEAD)" = "8d1b30026a27810d7aa22ccc1f2e479895e6d593"
+          mkdir -p evidence anise-eop/examples
+          cat > anise-eop/examples/sample.rs <<'RS'
+          use anise::constants::frames::{EARTH_ITRF00, EARTH_ITRF20, GCRF};
+          use anise::prelude::{Almanac, Epoch};
+          use std::io::{self, BufRead};
+
+          fn main() {
+              let mut args = std::env::args().skip(1);
+              let a = Almanac::new(&args.next().unwrap()).unwrap();
+              let frame = match args.next().unwrap().as_str() {
+                  "30000" => EARTH_ITRF00,
+                  "30020" => EARTH_ITRF20,
+                  _ => panic!("Unexpected terrestrial frame"),
+              };
+              for line in io::stdin().lock().lines() {
+                  let t = Epoch::from_et_seconds(line.unwrap().parse().unwrap());
+                  match a.rotate(GCRF, frame, t) {
+                      Ok(d) => {
+                          print!("{}", t.to_et_seconds());
+                          for m in [d.rot_mat, d.rot_mat_dt.unwrap()] {
+                              for row in m.row_iter() {
+                                  for x in row.iter() {
+                                      print!(" {x:.17e}");
+                                  }
+                              }
+                          }
+                          println!();
+                      }
+                      Err(e) => println!("ERROR {e}"),
+                  }
+              }
+          }
+          RS
+          cat >/tmp/earth.py <<'PY'
+          import spiceypy as sp
+          import numpy as np
+          def register(fid):
+              name=f'TEST{fid}'
+              sp.pipool('FRAME_'+name,[fid])
+              sp.pcpool(f'FRAME_{fid}_NAME',[name])
+              for key,x in [('CLASS',2),('CLASS_ID',fid),('CENTER',399)]:
+                  sp.pipool(f'FRAME_{fid}_{key}',[x])
+              return name
+          import json, hashlib, subprocess, sys, zlib
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from anise import Almanac
+          from anise.constants import Frames
+          from anise.time import Epoch
+
+          bin_dir = Path("target/debug")
+          limits = {"rotation":5e-11, "rate":1e-12, "python":1e-15, "velocity_km_s":5e-8}
+          result = dict(commit=sys.argv[1], spice=sp.tkvrsn("TOOLKIT"), limits=limits, files=[], errors=[])
+          def check(src, fid, tag, out):
+              data = src.read_bytes()
+              assert data[88:96] == b'LTL-IEEE'
+              if tag == "leap":
+                  for directory, digest in [('crc32', f'{zlib.crc32(data):08x}'), ('sha2', hashlib.sha256(data).hexdigest())]:
+                      assert (out/directory/(src.name+'.txt')).read_text().split()[0] == digest
+              big, back = out/'big.bpc',out/'back.bpc'
+              for a,b,order in [(src,big,'big'), (big,back,'little')]:
+                  subprocess.run([bin_dir/'anise-cli','convert-daf',a,b,order],check=True)
+              assert big.read_bytes()[88:96] == b'BIG-IEEE' and back.read_bytes() == data
+              sp.kclear()
+              h=sp.dafopr(str(src))
+              assert sp.dafbfs(h) is None and sp.daffna()
+              (start,end),ic=sp.dafus(sp.dafgs(),2,5)
+              assert list(ic[:3])==[fid,17,2]
+              initial,step,size,n=sp.dafgda(h,int(ic[4])-3,int(ic[4]))
+              sp.dafcls(h)
+              assert initial==start and start+n*step==end and step==86400
+              grid={start,end}
+              for i in range(int(n)):
+                  t=start+i*step
+                  grid.update([t,t+.25,t+step*.37,t+step-.25])
+              if tag=='leap':
+                  t=Epoch('2017-01-01T00:00:00 UTC').to_et_seconds()
+                  assert start < t-4 < t+4 < end
+                  grid.update(t+i/8 for i in range(-32,33))
+              times=sorted(map(float,grid))
+              for order,path in [('little',src),('big',big)]:
+                  sp.kclear()
+                  name=register(fid)
+                  sp.furnsh(str(path))
+                  almanac=Almanac(str(path))
+                  target=Frames.EARTH_ITRF00 if fid==30000 else Frames.EARTH_ITRF20
+                  lines=subprocess.check_output([bin_dir/'examples/sample',path,str(fid)],text=True,input=''.join(f'{t}\n' for t in times)).splitlines()
+                  assert len(lines)==len(times)
+                  maxima={k:0. for k in limits}
+                  rows=[]
+                  for et,line in zip(times,lines):
+                      try:
+                          m=sp.sxform('J2000',name,et)
+                          r,dr=m[:3,:3],m[3:,:3]
+                          if line.startswith('ERROR'): raise ValueError(line)
+                          vals=np.array(list(map(float,line.split())))
+                          a,b=vals[1:].reshape((2,3,3))
+                          d=almanac.rotate(Frames.GCRF,target,Epoch.from_et_seconds(et))
+                          err=dict(rotation=np.linalg.norm(a-r),rate=np.linalg.norm(b-dr),
+                                   python=max(np.linalg.norm(d.rot_mat-a),np.linalg.norm(d.rot_mat_dt-b)),
+                                   velocity_km_s=np.linalg.norm((a-r)@[0.,3.075,0.]+(b-dr)@[42164.,0.,0.]))
+                          assert np.isfinite(list(err.values())).all()
+                          for k,v in err.items(): maxima[k]=max(maxima[k],float(v))
+                          rows.append([et,vals[0],*a.flat,*b.flat,*r.flat,*dr.flat,*err.values()])
+                          if any(err[k]>tol for k,tol in limits.items()): raise ValueError(str(err))
+                      except Exception as e:
+                          result['errors'].append([tag,fid,order,et,str(e)[:350]])
+                  path_csv=Path(f'evidence/{tag}-{fid}-{order}.csv')
+                  np.savetxt(path_csv,rows,delimiter=',',header='ET,returned_ET,R[9],Rdot[9],SPICE_R[9],SPICE_Rdot[9],rotation,rate,python,velocity_km_s')
+                  rec=dict(tag=tag,frame=fid,order=order,epochs=len(times),measured=len(rows),maximum=maxima,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),csv_sha256=hashlib.sha256(path_csv.read_bytes()).hexdigest())
+                  result['files'].append(rec)
+                  print(rec,flush=True)
+          for fid,year in [(30000,2000),(30020,2020)]:
+              for tag in ['sample','leap']:
+                  with TemporaryDirectory() as tmp:
+                      out=Path(tmp)
+                      src=Path(f'anise-py/tutorials/earth_itrf{year}_2022_sample.bpc')
+                      if tag=='leap':
+                          src=out/'leap.bpc'
+                          subprocess.run([bin_dir/'anise-eop','build','--input','anise-eop/tests/data/finals2000A_leap2016.all','--model',f'itrf{year}','--output',src,'--write-checksums'],check=True)
+                      check(src,fid,tag,out)
+                      Path('evidence/result.json').write_text(json.dumps(result,indent=2))
+          print('Failures:',len(result['errors']),result['errors'][:4])
+          assert len(result['files'])==8 and not result['errors']
+          PY
+          cargo build -p anise-eop -p anise-cli
+          cargo build -p anise-eop --example sample
+          git diff --exit-code
+          python /tmp/earth.py "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: earth-comparisons
+          path: evidence/
