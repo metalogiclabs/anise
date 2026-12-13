@@ -15,12 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: rc939
-            sha: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
           - label: rc941
-            sha: e60a1c060214ecd0e1764140754f36b169776ef9
+            sha: b1149aec94b574f9efb1b1f2470e80bb1e2e927c
           - label: rcjoint
-            sha: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+            sha: 4810f562b942c8158abf11f0c4883b391b71ab59
     name: Debug ${{ matrix.label }}
     steps:
       - uses: actions/checkout@v4
@@ -77,12 +75,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: rc939
-            sha: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
           - label: rc941
-            sha: e60a1c060214ecd0e1764140754f36b169776ef9
+            sha: b1149aec94b574f9efb1b1f2470e80bb1e2e927c
           - label: rcjoint
-            sha: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+            sha: 4810f562b942c8158abf11f0c4883b391b71ab59
     name: Release ${{ matrix.label }}
     steps:
       - uses: actions/checkout@v4
@@ -101,12 +97,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: rc939
-            sha: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
           - label: rc941
-            sha: e60a1c060214ecd0e1764140754f36b169776ef9
+            sha: b1149aec94b574f9efb1b1f2470e80bb1e2e927c
           - label: rcjoint
-            sha: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+            sha: 4810f562b942c8158abf11f0c4883b391b71ab59
     name: Python ${{ matrix.label }}
     steps:
       - uses: actions/checkout@v4
@@ -118,11 +112,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install maturin pytest numpy spiceypy
+      - run: pip install maturin pytest numpy spiceypy==8.4.0 ruff==0.17.7
       - run: |
           cd anise-py
           maturin build --release --out /tmp/anise-wheel
           pip install --no-index --no-deps /tmp/anise-wheel/*.whl
+      - name: Regenerate the Python astronomy stubs from the installed wheel
+        run: |
+          cp anise-py/generate_stubs.py /tmp/
+          python /tmp/generate_stubs.py anise.astro /tmp/astro.pyi --ruff
+          diff -u anise-py/anise/astro.pyi /tmp/astro.pyi
       - run: python -m pytest anise-py/tests/test_opm.py -q
 
       - if: matrix.label != 'rc939'
@@ -205,6 +204,138 @@ jobs:
           PY
           python /tmp/spice939.py reference
           python /tmp/spice939.py compare
+      - name: Compare Earth frame rotations, rates and velocity with CSPICE
+        if: matrix.label == 'rcjoint'
+        run: |
+          mkdir -p evidence anise-eop/examples
+          cat > anise-eop/examples/sample.rs <<'RS'
+          use anise::constants::frames::{EARTH_ITRF00, EARTH_ITRF20, GCRF};
+          use anise::prelude::{Almanac, Epoch};
+          use std::io::{self, BufRead};
+
+          fn main() {
+              let mut args = std::env::args().skip(1);
+              let a = Almanac::new(&args.next().unwrap()).unwrap();
+              let frame = match args.next().unwrap().as_str() {
+                  "30000" => EARTH_ITRF00,
+                  "30020" => EARTH_ITRF20,
+                  _ => panic!("Unexpected terrestrial frame"),
+              };
+              for line in io::stdin().lock().lines() {
+                  let t = Epoch::from_et_seconds(line.unwrap().parse().unwrap());
+                  match a.rotate(GCRF, frame, t) {
+                      Ok(d) => {
+                          print!("{}", t.to_et_seconds());
+                          for m in [d.rot_mat, d.rot_mat_dt.unwrap()] {
+                              for row in m.row_iter() {
+                                  for x in row.iter() {
+                                      print!(" {x:.17e}");
+                                  }
+                              }
+                          }
+                          println!();
+                      }
+                      Err(e) => println!("ERROR {e}"),
+                  }
+              }
+          }
+          RS
+          cat >/tmp/earth.py <<'PY'
+          import spiceypy as sp
+          import numpy as np
+          def register(fid):
+              name=f'TEST{fid}'
+              sp.pipool('FRAME_'+name,[fid])
+              sp.pcpool(f'FRAME_{fid}_NAME',[name])
+              for key,x in [('CLASS',2),('CLASS_ID',fid),('CENTER',399)]:
+                  sp.pipool(f'FRAME_{fid}_{key}',[x])
+              return name
+          import json, hashlib, subprocess, sys, zlib
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from anise import Almanac
+          from anise.constants import Frames
+          from anise.time import Epoch
+
+          bin_dir = Path("target/debug")
+          limits = {"rotation":5e-11, "rate":1e-12, "python":1e-15, "velocity_km_s":5e-8}
+          result = dict(commit=sys.argv[1], spice=sp.tkvrsn("TOOLKIT"), limits=limits, files=[], errors=[])
+          def check(src, fid, tag, out):
+              data = src.read_bytes()
+              assert data[88:96] == b'LTL-IEEE'
+              if tag == "leap":
+                  for directory, digest in [('crc32', f'{zlib.crc32(data):08x}'), ('sha2', hashlib.sha256(data).hexdigest())]:
+                      assert (out/directory/(src.name+'.txt')).read_text().split()[0] == digest
+              big, back = out/'big.bpc',out/'back.bpc'
+              for a,b,order in [(src,big,'big'), (big,back,'little')]:
+                  subprocess.run([bin_dir/'anise-cli','convert-daf',a,b,order],check=True)
+              assert big.read_bytes()[88:96] == b'BIG-IEEE' and back.read_bytes() == data
+              sp.kclear()
+              h=sp.dafopr(str(src))
+              assert sp.dafbfs(h) is None and sp.daffna()
+              (start,end),ic=sp.dafus(sp.dafgs(),2,5)
+              assert list(ic[:3])==[fid,17,2]
+              initial,step,size,n=sp.dafgda(h,int(ic[4])-3,int(ic[4]))
+              sp.dafcls(h)
+              assert initial==start and start+n*step==end and step==86400
+              grid={start,end}
+              for i in range(int(n)):
+                  t=start+i*step
+                  grid.update([t,t+.25,t+step*.37,t+step-.25])
+              if tag=='leap':
+                  t=Epoch('2017-01-01T00:00:00 UTC').to_et_seconds()
+                  assert start < t-4 < t+4 < end
+                  grid.update(t+i/8 for i in range(-32,33))
+              times=sorted(map(float,grid))
+              for order,path in [('little',src),('big',big)]:
+                  sp.kclear()
+                  name=register(fid)
+                  sp.furnsh(str(path))
+                  almanac=Almanac(str(path))
+                  target=Frames.EARTH_ITRF00 if fid==30000 else Frames.EARTH_ITRF20
+                  lines=subprocess.check_output([bin_dir/'examples/sample',path,str(fid)],text=True,input=''.join(f'{t}\n' for t in times)).splitlines()
+                  assert len(lines)==len(times)
+                  maxima={k:0. for k in limits}
+                  rows=[]
+                  for et,line in zip(times,lines):
+                      try:
+                          m=sp.sxform('J2000',name,et)
+                          r,dr=m[:3,:3],m[3:,:3]
+                          if line.startswith('ERROR'): raise ValueError(line)
+                          vals=np.array(list(map(float,line.split())))
+                          a,b=vals[1:].reshape((2,3,3))
+                          d=almanac.rotate(Frames.GCRF,target,Epoch.from_et_seconds(et))
+                          err=dict(rotation=np.linalg.norm(a-r),rate=np.linalg.norm(b-dr),
+                                   python=max(np.linalg.norm(d.rot_mat-a),np.linalg.norm(d.rot_mat_dt-b)),
+                                   velocity_km_s=np.linalg.norm((a-r)@[0.,3.075,0.]+(b-dr)@[42164.,0.,0.]))
+                          assert np.isfinite(list(err.values())).all()
+                          for k,v in err.items(): maxima[k]=max(maxima[k],float(v))
+                          rows.append([et,vals[0],*a.flat,*b.flat,*r.flat,*dr.flat,*err.values()])
+                          if any(err[k]>tol for k,tol in limits.items()): raise ValueError(str(err))
+                      except Exception as e:
+                          result['errors'].append([tag,fid,order,et,str(e)[:350]])
+                  path_csv=Path(f'evidence/{tag}-{fid}-{order}.csv')
+                  np.savetxt(path_csv,rows,delimiter=',',header='ET,returned_ET,R[9],Rdot[9],SPICE_R[9],SPICE_Rdot[9],rotation,rate,python,velocity_km_s')
+                  rec=dict(tag=tag,frame=fid,order=order,epochs=len(times),measured=len(rows),maximum=maxima,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),csv_sha256=hashlib.sha256(path_csv.read_bytes()).hexdigest())
+                  result['files'].append(rec)
+                  print(rec,flush=True)
+          for fid,year in [(30000,2000),(30020,2020)]:
+              for tag in ['sample','leap']:
+                  with TemporaryDirectory() as tmp:
+                      out=Path(tmp)
+                      src=Path(f'anise-py/tutorials/earth_itrf{year}_2022_sample.bpc')
+                      if tag=='leap':
+                          src=out/'leap.bpc'
+                          subprocess.run([bin_dir/'anise-eop','build','--input','anise-eop/tests/data/finals2000A_leap2016.all','--model',f'itrf{year}','--output',src,'--write-checksums'],check=True)
+                      check(src,fid,tag,out)
+                      Path('evidence/result.json').write_text(json.dumps(result,indent=2))
+          print('Failures:',len(result['errors']),result['errors'][:4])
+          assert len(result['files'])==8 and not result['errors']
+          PY
+          cargo build -p anise-eop -p anise-cli
+          cargo build -p anise-eop --example sample
+          git diff --exit-code
+          python /tmp/earth.py "$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -212,98 +343,7 @@ jobs:
           path: |
             /tmp/anise-wheel/*.whl
             /tmp/deep-impact/receipt.json
-  api:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
-          fetch-depth: 4
-      - uses: ./.github/actions/setup-anise
-        with:
-          components: rustfmt, clippy
-      - run: |
-          cargo build -p anise-cli
-          ./target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/gmat-big.bsp big
-          ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
-          ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
-          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
-          ./target/debug/anise-cli convert-daf data/earth_latest_high_prec.bpc /tmp/earth-big.bpc big
-          ./target/debug/anise-cli convert-daf /tmp/earth-big.bpc /tmp/earth-little.bpc little
-          cmp data/earth_latest_high_prec.bpc /tmp/earth-little.bpc
-          if ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp big; then exit 1; fi
-          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
-      - run: cargo test -p anise --lib gh282_foreign_file_crc32
-      - name: Check the supplied file CRC before converting either format
-        run: |
-          for f in /tmp/gmat-big.bsp /tmp/earth-big.bpc; do
-            crc=$(python -c 'import sys,zlib;print(zlib.crc32(open(sys.argv[1],"rb").read()))' "$f")
-            ./target/debug/anise-cli check "$f" "$crc" 2>&1 | tee /tmp/check.log
-            grep -F "in-memory CRC32 differs" /tmp/check.log
-            grep -F "[OK] Checksum matches" /tmp/check.log
-            if ./target/debug/anise-cli check "$f" "$((crc ^ 1))" >/tmp/bad.log 2>&1; then exit 1; fi
-            cat /tmp/bad.log
-            if grep -F "in-memory CRC32 differs" /tmp/bad.log; then exit 1; fi
-          done
-      - name: Compile a downstream Type 8 literal and check native and converted scrubbing
-        run: |
-          cat >anise/tests/compat.rs <<'RS'
-          use anise::naif::daf::{NAIFDataSet, datatypes::LagrangeSetType8};
-          use anise::prelude::*;
-          use hifitime::{Duration, Epoch};
-
-          #[test]
-          fn native_and_foreign_checksums() {
-              for path in ["../data/gmat-hermite.bsp","../data/gmat-hermite-big-endian.bsp"] {
-                  let b = bytes::Bytes::from(std::fs::read(path).unwrap());
-                  let file = crc32fast::hash(&b);
-                  let checked = SPK::check_then_parse(b.clone(), file).unwrap();
-                  let loaded = SPK::load_with_check(path,file).unwrap();
-                  assert_eq!(checked.bytes,loaded.bytes);
-                  let resident = crc32fast::hash(&checked.bytes);
-                  assert_eq!(checked.crc32,Some(resident));
-                  if file==resident {assert_eq!(b.as_ptr(),checked.bytes.as_ptr());}
-                  else {assert!(SPK::load_with_check(path,resident).is_err());}
-                  println!("{path} file={file} resident={resident}");
-                  for _ in 0..3 { loaded.scrub().unwrap(); }
-                  let mut changed=loaded.to_mutable();
-                  changed.bytes[100] ^= 1;
-                  assert!(changed.scrub().is_err());
-                  changed.bytes[100] ^= 1;
-                  changed.scrub().unwrap();
-              }
-          }
-
-          #[test]
-          fn type8_public_fields_and_precision_boundary() {
-              let spk=SPK::load("/tmp/di-little.bsp").unwrap();
-              for (et,x) in [(173686107.,366904.96607056895),(173728849.,-785.585968496603),(173771592.,-368484.1571086923)] {
-                  let (summary,idx,n)=spk.summary_from_id_at_epoch(-140,et).unwrap();
-                  let LagrangeSetType8 {first_state_epoch,step_size,degree,num_records,record_data}=spk.nth_data::<LagrangeSetType8>(idx,n).unwrap();
-                  let _: Epoch=first_state_epoch;
-                  let _: Duration=step_size;
-                  assert_eq!(record_data.len(),num_records*6);
-                  let a=LagrangeSetType8 {first_state_epoch,step_size,degree,num_records,record_data};
-                  let state=a.evaluate(et,summary,true).unwrap();
-                  let bits:Vec<_>=state.0.iter().chain(state.1.iter()).map(|v|v.to_bits()).collect();
-                  println!("standalone-bits {et} {bits:?}");
-                  println!("direct ET={et} step={:.16} delta_x_mm={:.9}",step_size.to_seconds(),(state.0.x-x)*1e6);
-              }
-          }
-          RS
-          set -o pipefail
-          ./target/debug/anise-cli convert-daf data/di_finalenc_nav_v1_BE.bsp /tmp/di-little.bsp little
-          cargo test -p anise --test compat -- --nocapture --test-threads=1 | tee /tmp/compat.out
-          grep -o 'standalone-bits .*' /tmp/compat.out > /tmp/candidate
-          test "$(wc -l </tmp/candidate)" = 3
-      - name: Compare all 18 standalone Type 8 components against unmodified upstream
-        run: |
-          set -o pipefail
-          git restore --source=c7fdb42a08122c0741d6592df7e2bff2cd0dea6e -- anise/src
-          git diff --exit-code c7fdb42a08122c0741d6592df7e2bff2cd0dea6e -- anise/src
-          cargo test -p anise --test compat type8_public -- --nocapture --test-threads=1 | tee /tmp/upstream.out
-          grep -o 'standalone-bits .*' /tmp/upstream.out > /tmp/upstream
-          diff -u /tmp/upstream /tmp/candidate
+            evidence/
   validation:
     name: Validation
     runs-on: ubuntu-latest
@@ -311,7 +351,7 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v4
         with:
-          ref: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+          ref: 4810f562b942c8158abf11f0c4883b391b71ab59
 
       - name: Setup ANISE tests
         uses: ./.github/actions/setup-anise
@@ -379,7 +419,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+          ref: 4810f562b942c8158abf11f0c4883b391b71ab59
 
       - name: Setup ANISE tests
         uses: ./.github/actions/setup-anise
