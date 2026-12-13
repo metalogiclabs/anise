@@ -1,0 +1,27 @@
+name: DAF release verification with checked CSPICE setup
+on:
+  push:
+    branches: [qualification/rc-939-release-c7fdb42]
+permissions:
+  contents: read
+env:
+  LAGRANGE_BSP: gmat-lagrange.bsp
+  RUST_BACKTRACE: 1
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up the upstream test dependencies and require CSPICE
+        run: |
+          test "$(git rev-parse HEAD)" = "881ca99baf449e1c25a0eeac5096bafbcbb0763a"
+          sudo apt-get update && sudo apt-get install -y tcsh
+          sed 's/^curl /curl -fL --retry 4 --connect-timeout 12 --retry-all-errors /' dev-env-setup.sh | bash -e > /tmp/cspice.log
+          test -s cspice/lib/libcspice.a
+          sh download_test_data.sh
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py --release
+      - run: cargo build -p anise --features embed_ephem --release
+
