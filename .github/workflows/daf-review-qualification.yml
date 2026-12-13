@@ -1,0 +1,136 @@
+name: ANISE 939 supplemental converter checks
+on:
+  push:
+    branches: [qualification/939-940-extra1]
+permissions:
+  contents: read
+env:
+  RUST_BACKTRACE: 1
+  RUST_LOG: info
+jobs:
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 82fcae1c0b4f86a07f0990ca733ff804398fc4b5
+          fetch-depth: 3
+
+      - name: Setup ANISE tests
+        uses: ./.github/actions/setup-anise
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Generate coverage report
+        env:
+          LAGRANGE_BSP: gmat-lagrange.bsp
+          RUSTFLAGS: --cfg __ui_tests
+        run: |
+          cat > anise/tests/daa_review.rs <<'RS'
+          use anise::naif::{Endian::{Big, Little}, daf::{convert_daf_endianness as convert, DAFError}};
+          use anise::prelude::*;
+          
+          #[test]
+          fn pck_and_spk_round_trip() {
+              for file in ["earth_latest_high_prec.bpc", "gmat-hermite.bsp", "earth_2025_250826_2125_predict.bpc"] {
+                  let native = std::fs::read(format!("../data/{file}")).unwrap();
+                  assert_eq!(&native[88..96], b"LTL-IEEE");
+                  assert!(convert(&native, Little).unwrap() == native);
+                  let swapped = convert(&native, Big).unwrap();
+                  assert_eq!(&swapped[88..96], b"BIG-IEEE");
+                  assert!(convert(&swapped, Little).unwrap() == native);
+                  if file.ends_with("bpc") {
+                      let crc = crc32fast::hash(&swapped);
+                      let loaded = BPC::check_then_parse(swapped.into(), crc).unwrap();
+                      loaded.scrub().unwrap();
+                      assert!(loaded.bytes.as_ref()==native.as_slice());
+                  }
+                  println!("round trip {file} {} bytes",native.len());
+              }
+          }
+          
+          #[test]
+          fn reject_bad_file_and_summary_fields() {
+              let good = std::fs::read("../data/di_finalenc_nav_v1_BE.bsp").unwrap();
+              assert!(convert(&good, Big).unwrap()==good);
+              let first = u32::from_be_bytes(good[76..80].try_into().unwrap());
+              let start = (first as usize-1)*1024;
+              assert!(convert(&good[..512],Little).is_err());
+              let mut unsupported=good.clone();
+              unsupported[..8].copy_from_slice(b"DAF/ABC ");
+              assert!(matches!(convert(&unsupported,Little),Err(DAFError::FileRecord{..})));
+              for (offset, bytes, expected) in [
+                  (8,3u32.to_be_bytes().to_vec(),"unsupported summary dimensions"),
+                  (76,0u32.to_be_bytes().to_vec(),"invalid file record pointers"),
+                  (start+16,0.5f64.to_be_bytes().to_vec(),"invalid summary control word"),
+                  (start,(first as f64).to_be_bytes().to_vec(),"invalid or cyclic summary chain"),
+                  (start+8,1f64.to_be_bytes().to_vec(),"inconsistent previous-summary pointer"),
+                  (start+56,0u32.to_be_bytes().to_vec(),"invalid array address bounds"),
+                  (80,(first+1).to_be_bytes().to_vec(),"inconsistent last-summary pointer"),
+                  (start+56,1u32.to_be_bytes().to_vec(),"overlapping data or summary/name records"),
+              ] {
+                  let mut file=good.clone();
+                  file[offset..offset+bytes.len()].copy_from_slice(&bytes);
+                  match convert(&file,Little) {
+                      Err(DAFError::ByteOrder{reason}) => assert_eq!(reason,expected),
+                      _ => panic!("unexpected result for {expected}"),
+                  }
+                  println!("rejected {expected}");
+              }
+          }
+          
+          #[test]
+          fn position_matches_state() {
+              let almanac=Almanac::new("../data/di_finalenc_nav_v1_BE.bsp").unwrap();
+              let frame=Frame::from_ephem_icrs(1000093);
+              for et in [173686107.,173728849.,173771592.] {
+                  let epoch=Epoch::from_et_seconds(et);
+                  let state=almanac.state_of(-140,frame,epoch,None).unwrap();
+                  let position=almanac.position_of(-140,frame,epoch,None).unwrap();
+                  assert_eq!(state.radius_km,position.radius_km);
+                  assert_eq!(position.velocity_km_s.norm(),0.);
+              }
+          }
+          RS
+          git diff --exit-code HEAD -- anise/src
+          cd anise
+          cargo llvm-cov test --no-report --lib --test daa_review --test naif -- --test-threads=1 --nocapture > /tmp/daq.log 2>&1 || { tail -90 /tmp/daq.log; exit 1; }
+          grep -E "rejected |round trip |test result:|daa_review|position_matches_state" /tmp/daq.log
+          cargo llvm-cov report --lcov > ../lcov.txt
+
+
+      - name: Report coverage for proposed Rust changes
+        run: |
+          git diff -U0 8f7d719c7d80e8ca2ec7039c8c95e6075f7876c7 HEAD -- anise/src > patch.diff
+          python - <<'PY'
+          import re, collections
+          added=set()
+          for line in open("patch.diff"):
+              if line.startswith("+++ b/"):
+                  path=line[6:].strip()
+              if line.startswith("@@ "):
+                  start,size=re.search(r"\+(\d+)(?:,(\d+))? @@",line).groups()
+                  added.update((path,n) for n in range(int(start),int(start)+int(size or 1)))
+          counts=collections.Counter()
+          for line in open("lcov.txt"):
+              if line.startswith("SF:"):
+                  path=line.strip().split("SF:")[1]
+                  path="anise/src/"+path.split("anise/src/",1)[1] if "anise/src/" in path else path
+              if line.startswith("DA:"):
+                  n,hits=map(int,line[3:].split(",")[:2])
+                  if (path,n) in added: counts[path,n]+=hits
+          assert len(counts)>0
+          for k,v in sorted(counts.items()):
+              if not v: print("Uncovered",*k)
+          print("Changed executable lines:",sum(v>0 for v in counts.values()),"/",len(counts))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lcov-daf
+          path: |
+            lcov.txt
+            patch.diff
