@@ -1,0 +1,75 @@
+name: "ANISE #939 Python and CLI"
+on:
+  push:
+    branches: [qualification/939-940-more1]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+          ref: bb6d60e2174b93f7f52910aa646a85891f4a3f50
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sh download_test_data.sh
+      - run: pip install maturin numpy pytest
+      - run: |
+          cd anise-py
+          maturin build --release --out /tmp/anise-wheel
+          pip install /tmp/anise-wheel/*.whl
+      - run: python -m pytest -q
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+          ref: bb6d60e2174b93f7f52910aa646a85891f4a3f50
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: |
+          curl -fsSL --retry 3 https://public-data.nyxspace.com/anise/ci/gmat-hermite.bsp -o /tmp/gmat.bsp
+          cd anise-cli
+          cargo llvm-cov run --no-report -- convert-daf /tmp/gmat.bsp /tmp/big.bsp big
+          cargo llvm-cov run --no-report -- convert-daf /tmp/big.bsp /tmp/little.bsp little
+          cmp /tmp/gmat.bsp /tmp/little.bsp
+          cargo llvm-cov run --no-report -- convert-daf --help
+          cargo llvm-cov report --lcov > ../lcov.txt
+      - name: Report coverage for proposed Rust changes
+        run: |
+          git diff -U0 8f7d719c7d80e8ca2ec7039c8c95e6075f7876c7 HEAD -- anise-cli/src > patch.diff
+          python - <<'PY'
+          import re, collections
+          added=set()
+          for line in open("patch.diff"):
+              if line.startswith("+++ b/"):
+                  path=line[6:].strip()
+              if line.startswith("@@ "):
+                  start,size=re.search(r"\+(\d+)(?:,(\d+))? @@",line).groups()
+                  added.update((path,n) for n in range(int(start),int(start)+int(size or 1)))
+          counts=collections.Counter()
+          for line in open("lcov.txt"):
+              if line.startswith("SF:"):
+                  path=line.strip().split("SF:")[1]
+                  path="anise-cli/src/"+path.split("anise-cli/src/",1)[1] if "anise-cli/src/" in path else path
+              if line.startswith("DA:"):
+                  n,hits=map(int,line[3:].split(",")[:2])
+                  if (path,n) in added: counts[path,n]+=hits
+          assert len(counts)>0
+          for k,v in sorted(counts.items()):
+              if not v: print("Uncovered",*k)
+          print("Changed executable lines:",sum(v>0 for v in counts.values()),"/",len(counts))
+          assert all(counts.values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lcov-cli
+          path: |
+            lcov.txt
+            patch.diff
