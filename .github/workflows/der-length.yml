@@ -1,0 +1,35 @@
+name: DER item length regression
+on:
+  push:
+    branches: [qualification/940-der-length1]
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6f66c602375d0573dae83918f691ee2420213570
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Verify both length errors and all four uncovered lines
+        run: |
+          cd anise
+          cargo llvm-cov test --lib --no-report -- malformed_data_item_length_returns_error
+          cargo llvm-cov report --lcov --output-path ../der.info
+          python - <<'PY'
+          counts = {}
+          for line in open('../der.info'):
+              if line.startswith('SF:'):
+                  dataset = line.strip().endswith('anise/src/structure/dataset/mod.rs')
+              if line.startswith('DA:') and dataset:
+                  n, hits, *_ = line[3:].split(',')
+                  if 501 <= int(n) <= 504:
+                      counts[int(n)] = int(hits)
+          print('DER line hits', counts)
+          assert len(counts) == 4 and min(counts.values()) > 0
+          PY
