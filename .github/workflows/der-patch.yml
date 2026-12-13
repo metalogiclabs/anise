@@ -1,0 +1,74 @@
+name: DER patch coverage
+on:
+  push:
+    branches: [qualification/940-der-lcov]
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6f66c602375d0573dae83918f691ee2420213570
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-anise
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Generate coverage report
+        env:
+          LAGRANGE_BSP: gmat-lagrange.bsp
+          RUSTFLAGS: --cfg __ui_tests
+        run: |
+          cd anise # Prevent the workspace flag
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov test --no-report -- --test-threads=1
+          cargo llvm-cov test --no-report --tests -- compile_fail
+          cargo llvm-cov test --no-report validate_gh_283_multi_barycenter_and_los -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_iau_rotation_to_parent -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_bpc_to_iau_rotations -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440s_no_aberration --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440s_aberration_lt --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440_type3_no_aberration --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_hermite_type13_from_gmat --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_lagrange_type9_with_varying_segment_sizes --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_modified_diff_type01 --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_modified_diff_type21_ceres --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report ut_embed --features embed_ephem
+          cargo llvm-cov report --lcov > ../lcov.txt
+
+
+      - name: Check changed lines against master
+        run: |
+          git fetch --depth=1 origin a271198e3711bcb7825c8fb4889d8db7822e94c0
+          git diff --unified=0 FETCH_HEAD HEAD -- anise/src > patch.diff
+          python - <<'PY'
+          import re
+          added=set()
+          for line in open("patch.diff"):
+              if line.startswith("+++ b/"):
+                  path=line[6:].strip()
+              if line.startswith("@@ "):
+                  start,size=re.search(r"\+(\d+)(?:,(\d+))? @@",line).groups()
+                  added.update((path,n) for n in range(int(start),int(start)+int(size or 1)))
+          counts={}
+          for line in open("lcov.txt"):
+              if line.startswith("SF:"):
+                  path=line.strip().split("SF:")[1]
+                  path="anise/src/"+path.split("anise/src/",1)[1] if "anise/src/" in path else path
+              if line.startswith("DA:"):
+                  n,hits,*_=map(int,line[3:].split(",")[:2])
+                  if (path,n) in added:
+                      counts[path,n]=counts.get((path,n),0)+hits
+          for k,v in sorted(counts.items()):
+              print(*k,v)
+          print("Changed executable lines:",sum(v>0 for v in counts.values()),"/",len(counts))
+          assert all(counts["anise/src/structure/dataset/mod.rs",n] for n in range(501,505))
+          assert len(counts)>=18 and all(counts.values())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: der-coverage
+          path: |
+            lcov.txt
+            patch.diff
