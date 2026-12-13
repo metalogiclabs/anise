@@ -1,0 +1,55 @@
+name: "ANISE #940 stack decoding"
+on:
+  push:
+    branches: [qualification/940-stack-der]
+permissions:
+  contents: read
+env:
+  LAGRANGE_BSP: gmat-lagrange.bsp
+  RUST_BACKTRACE: 1
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6383336fa4fe95ef9afb8c4482f5311e44d35237
+      - uses: ./.github/actions/setup-anise
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py --release
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6383336fa4fe95ef9afb8c4482f5311e44d35237
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p anise -- -D warnings
+      - run: cargo test -p anise --test lib structure:: -- --nocapture
+      - run: cargo tree -p anise -i der@0.8.3 -e features
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py
+      - run: cargo build -p anise --features embed_ephem
+      - run: cargo test -p anise --no-run --no-default-features
+      - name: Replay all nine original DER fixtures separately
+        run: |
+          git fetch --depth=1 origin 5eba58eba5f2d78ccc3b1a8957db7b1ce1b548a3
+          git restore --source=FETCH_HEAD -- anise/tests/structure.rs data/tests/der
+          cargo test -p anise --test lib der_0_7_compatibility
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6383336fa4fe95ef9afb8c4482f5311e44d35237
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install maturin pytest numpy
+      - run: |
+          cd anise-py
+          maturin build --release --out /tmp/anise-wheel
+          pip install --no-index --no-deps /tmp/anise-wheel/*.whl
+      - run: python -m pytest anise-py/tests/test_opm.py -q
