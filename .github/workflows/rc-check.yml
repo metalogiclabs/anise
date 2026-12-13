@@ -1,0 +1,416 @@
+name: ANISE 1.0.0-rc integration
+on:
+  push:
+    branches: [qualification/rc-939-941-c7fdb42]
+permissions:
+  contents: read
+env:
+  LAGRANGE_BSP: gmat-lagrange.bsp
+  RUST_BACKTRACE: 1
+  RUST_LOG: info
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: rc939
+            sha: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
+          - label: rc941
+            sha: e60a1c060214ecd0e1764140754f36b169776ef9
+          - label: rcjoint
+            sha: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+    name: Debug ${{ matrix.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          fetch-depth: 4
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p anise -- -D warnings
+      - run: cargo check --workspace --exclude anise-gui --exclude anise-py
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py
+      - run: cargo build -p anise --features embed_ephem
+      - run: cargo doc -p anise --no-deps --features embed_ephem
+      - run: cargo test -p anise --no-run --no-default-features
+      - name: Check equatorial propagation and transport independently
+        if: matrix.label != 'rc939'
+        run: |
+          cat > anise/tests/private_rates.rs <<'RS'
+          use anise::{constants::frames::EARTH_ICRS, ephemerides::ephemeris::LocalFrame, math::Vector3, prelude::*};
+          #[test]
+          fn rates() {
+              let t = Epoch::from_tdb_seconds(0.);
+              let earth = EARTH_ICRS.with_mu_km3_s2(343000.);
+              for (x,y) in [(1.,0.),(0.,1.),(-1.,0.),(0.,-1.),(0.6,0.8)] {
+                  for sign in [-1.,1.] {
+                      let u = Vector3::new(x,y,0.);
+                      let v = Vector3::new(-sign*y,sign*x,0.);
+                      let o = Orbit::new(7000.*x,7000.*y,0.,-3.5*sign*y,3.5*sign*x,0.,t,earth);
+                      let post = o.at_epoch(t + Unit::Millisecond * 1).unwrap();
+                      assert!((post.radius_km-o.radius_km-v*0.0035).norm()<1e-6);
+                      for (frame,axis,rate) in [(LocalFrame::NTW,Vector3::x(),0.002),(LocalFrame::LVLH,-Vector3::z(),0.0005)] {
+                          let d = o.dcm_to_inertial(frame).unwrap();
+                          assert!((d.rot_mat*axis-u).norm()<1e-12);
+                          assert!((d.rot_mat_dt.unwrap()*axis-v*rate).norm()<1e-8);
+                      }
+                  }
+              }
+              for speed in [0.,1.,-1.] {
+                  let o = Orbit::new(7000.,0.,0.,speed,0.,0.,t,earth);
+                  for f in [LocalFrame::NTW,LocalFrame::LVLH,LocalFrame::EQW,LocalFrame::PQW] {
+                      assert!(o.dcm3x3_to_inertial(f).is_err());
+                  }
+              }
+          }
+          RS
+          cargo test -p anise --test private_rates
+          rm anise/tests/private_rates.rs
+  release:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: rc939
+            sha: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
+          - label: rc941
+            sha: e60a1c060214ecd0e1764140754f36b169776ef9
+          - label: rcjoint
+            sha: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+    name: Release ${{ matrix.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          fetch-depth: 4
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt, clippy
+      - run: cargo test --workspace --exclude anise-gui --exclude anise-py --release
+      - run: cargo build -p anise --features embed_ephem --release
+  wheel:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: rc939
+            sha: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
+          - label: rc941
+            sha: e60a1c060214ecd0e1764140754f36b169776ef9
+          - label: rcjoint
+            sha: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+    name: Python ${{ matrix.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          fetch-depth: 4
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install maturin pytest numpy spiceypy
+      - run: |
+          cd anise-py
+          maturin build --release --out /tmp/anise-wheel
+          pip install --no-index --no-deps /tmp/anise-wheel/*.whl
+      - run: python -m pytest anise-py/tests/test_opm.py -q
+
+      - if: matrix.label != 'rc939'
+        run: |
+          cd /tmp
+          python - <<'PY'
+          from anise.astro import LocalFrame as F
+          assert F("VNC") != F.TNW
+          assert F("LVLH") != F("LVLH_INERTIAL")
+          assert F("NTW") != F("NTW_INERTIAL")
+          assert F("NTW") == F.NTW
+          assert F("LVLH") == F.LVLH
+          PY
+      - if: matrix.label != 'rc941'
+        run: |
+          curl -fL --retry 2 --max-time 120 https://naif.jpl.nasa.gov/pub/naif/utilities/PC_Linux_64bit/bingo -o /tmp/bingo
+          chmod +x /tmp/bingo
+          mkdir -p /tmp/deep-impact
+          curl -fL --retry 2 --max-time 120 https://public-data.nyxspace.com/anise/ci/di_finalenc_nav_v1_BE.bsp -o /tmp/deep-impact/original.bsp
+          echo '7b5aae227a0716faf168628a9010c9d681b8d8a21c1b6cd3f10099cd35d502eb  /tmp/deep-impact/original.bsp' | sha256sum -c -
+          /tmp/bingo /tmp/deep-impact/original.bsp /tmp/deep-impact/little.bsp
+          echo '634f6b5ca56882011114141a4d486aed41e752da714dceceefca646314dae523  /tmp/deep-impact/little.bsp' | sha256sum -c -
+          cat >/tmp/spice939.py <<'PY'
+          """Deep Impact Type 8 comparison requested in ANISE PR #939."""
+          import json
+          import sys
+          from pathlib import Path
+
+          import numpy as np
+          import spiceypy as spice
+
+          root = Path("/tmp/deep-impact")
+          receipt = root / "receipt.json"
+          original = root / "original.bsp"
+          little = root / "little.bsp"
+          epochs = [173686107.0, 173728849.0, 173771592.0]
+          target, center, frame = -140, 1000093, 1
+
+          if sys.argv[1] == "reference":
+              with original.open("rb") as f:
+                  assert f.read(96)[88:96] == b"BIG-IEEE"
+              with little.open("rb") as f:
+                  assert f.read(96)[88:96] == b"LTL-IEEE"
+              spice.furnsh(str(little))
+              rows = []
+              for et in epochs:
+                  _, segment = spice.spksfs(target, et, 256)[:2]
+                  _, descriptor = spice.dafus(segment, 2, 6)
+                  assert list(descriptor[:4]) == [target, center, frame, 8]
+                  expected, _ = spice.spkgeo(target, et, "J2000", center)
+                  rows.append({"et": et, "expected": expected.tolist()})
+              spice.kclear()
+              result = {"source": "di_finalenc_nav_v1.bsp", "target": target,
+                        "center": center, "frame": frame, "type": 8, "rows": rows,
+                        "status": "reference"}
+          else:
+              from anise import Almanac
+              from anise.astro import Frame
+              from anise.time import Epoch
+
+              result = json.loads(receipt.read_text())
+              for path in (original, little):
+                  almanac = Almanac(str(path))
+                  for row in result["rows"]:
+                      orbit = almanac.state_of(
+                          target, Frame(center, frame),
+                          Epoch.from_et_seconds(row["et"]))
+                      observed = np.concatenate([orbit.radius_km(), orbit.velocity_km_s()])
+                      expected = np.array(row["expected"])
+                      error = np.abs(observed - expected)
+                      tolerance = 8 * np.finfo(float).eps * np.maximum(np.abs(expected), 1.0)
+                      row[path.stem] = {"observed": observed.tolist(), "abs_error": error.tolist(),
+                                        "pass": bool(np.all(error <= tolerance))}
+              result["tolerance"] = "8 float64 eps * max(abs(reference), 1)"
+              result["status"] = ("pass" if all(row[name]["pass"] for row in result["rows"]
+                                                for name in ("original", "little")) else "fail")
+          receipt.write_text(json.dumps(result, indent=2) + "\n")
+          print(receipt.read_text(), flush=True)
+          assert result["status"] in ("reference", "pass")
+          PY
+          python /tmp/spice939.py reference
+          python /tmp/spice939.py compare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.label }}
+          path: |
+            /tmp/anise-wheel/*.whl
+            /tmp/deep-impact/receipt.json
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 881ca99baf449e1c25a0eeac5096bafbcbb0763a
+          fetch-depth: 4
+      - uses: ./.github/actions/setup-anise
+        with:
+          components: rustfmt, clippy
+      - run: |
+          cargo build -p anise-cli
+          ./target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/gmat-big.bsp big
+          ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
+          ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
+          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+          ./target/debug/anise-cli convert-daf data/earth_latest_high_prec.bpc /tmp/earth-big.bpc big
+          ./target/debug/anise-cli convert-daf /tmp/earth-big.bpc /tmp/earth-little.bpc little
+          cmp data/earth_latest_high_prec.bpc /tmp/earth-little.bpc
+          if ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp big; then exit 1; fi
+          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+      - run: cargo test -p anise --lib gh282_foreign_file_crc32
+      - name: Check the supplied file CRC before converting either format
+        run: |
+          for f in /tmp/gmat-big.bsp /tmp/earth-big.bpc; do
+            crc=$(python -c 'import sys,zlib;print(zlib.crc32(open(sys.argv[1],"rb").read()))' "$f")
+            ./target/debug/anise-cli check "$f" "$crc" 2>&1 | tee /tmp/check.log
+            grep -F "in-memory CRC32 differs" /tmp/check.log
+            grep -F "[OK] Checksum matches" /tmp/check.log
+            if ./target/debug/anise-cli check "$f" "$((crc ^ 1))" >/tmp/bad.log 2>&1; then exit 1; fi
+            cat /tmp/bad.log
+            if grep -F "in-memory CRC32 differs" /tmp/bad.log; then exit 1; fi
+          done
+      - name: Compile a downstream Type 8 literal and check native and converted scrubbing
+        run: |
+          cat >anise/tests/compat.rs <<'RS'
+          use anise::naif::daf::{NAIFDataSet, datatypes::LagrangeSetType8};
+          use anise::prelude::*;
+          use hifitime::{Duration, Epoch};
+
+          #[test]
+          fn native_and_foreign_checksums() {
+              for path in ["../data/gmat-hermite.bsp","../data/gmat-hermite-big-endian.bsp"] {
+                  let b = bytes::Bytes::from(std::fs::read(path).unwrap());
+                  let file = crc32fast::hash(&b);
+                  let checked = SPK::check_then_parse(b.clone(), file).unwrap();
+                  let loaded = SPK::load_with_check(path,file).unwrap();
+                  assert_eq!(checked.bytes,loaded.bytes);
+                  let resident = crc32fast::hash(&checked.bytes);
+                  assert_eq!(checked.crc32,Some(resident));
+                  if file==resident {assert_eq!(b.as_ptr(),checked.bytes.as_ptr());}
+                  else {assert!(SPK::load_with_check(path,resident).is_err());}
+                  println!("{path} file={file} resident={resident}");
+                  for _ in 0..3 { loaded.scrub().unwrap(); }
+                  let mut changed=loaded.to_mutable();
+                  changed.bytes[100] ^= 1;
+                  assert!(changed.scrub().is_err());
+                  changed.bytes[100] ^= 1;
+                  changed.scrub().unwrap();
+              }
+          }
+
+          #[test]
+          fn type8_public_fields_and_precision_boundary() {
+              let spk=SPK::load("/tmp/di-little.bsp").unwrap();
+              for (et,x) in [(173686107.,366904.96607056895),(173728849.,-785.585968496603),(173771592.,-368484.1571086923)] {
+                  let (summary,idx,n)=spk.summary_from_id_at_epoch(-140,et).unwrap();
+                  let LagrangeSetType8 {first_state_epoch,step_size,degree,num_records,record_data}=spk.nth_data::<LagrangeSetType8>(idx,n).unwrap();
+                  let _: Epoch=first_state_epoch;
+                  let _: Duration=step_size;
+                  assert_eq!(record_data.len(),num_records*6);
+                  let a=LagrangeSetType8 {first_state_epoch,step_size,degree,num_records,record_data};
+                  let state=a.evaluate(et,summary,true).unwrap();
+                  let bits:Vec<_>=state.0.iter().chain(state.1.iter()).map(|v|v.to_bits()).collect();
+                  println!("standalone-bits {et} {bits:?}");
+                  println!("direct ET={et} step={:.16} delta_x_mm={:.9}",step_size.to_seconds(),(state.0.x-x)*1e6);
+              }
+          }
+          RS
+          set -o pipefail
+          ./target/debug/anise-cli convert-daf data/di_finalenc_nav_v1_BE.bsp /tmp/di-little.bsp little
+          cargo test -p anise --test compat -- --nocapture --test-threads=1 | tee /tmp/compat.out
+          grep -o 'standalone-bits .*' /tmp/compat.out > /tmp/candidate
+          test "$(wc -l </tmp/candidate)" = 3
+      - name: Compare all 18 standalone Type 8 components against unmodified upstream
+        run: |
+          set -o pipefail
+          git restore --source=c7fdb42a08122c0741d6592df7e2bff2cd0dea6e -- anise/src
+          git diff --exit-code c7fdb42a08122c0741d6592df7e2bff2cd0dea6e -- anise/src
+          cargo test -p anise --test compat type8_public -- --nocapture --test-threads=1 | tee /tmp/upstream.out
+          grep -o 'standalone-bits .*' /tmp/upstream.out > /tmp/upstream
+          diff -u /tmp/upstream /tmp/candidate
+  validation:
+    name: Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          ref: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+
+      - name: Setup ANISE tests
+        uses: ./.github/actions/setup-anise
+
+      - name: CLI SPK
+        run: |
+          cargo build --bin anise-cli --workspace --exclude anise-py
+          ./target/debug/anise-cli inspect data/gmat-hermite.bsp
+          ./target/debug/anise-cli inspect data/de440.bsp
+
+      - name: CLI DAF byte order
+        run: |
+          ./target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/gmat-big.bsp big
+          ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
+          ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
+          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+
+      - name: Rust-SPICE occultation validation
+        run: cargo test validate_gh_283_multi_barycenter_and_los --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored
+
+      - name: Rust-SPICE JPL DE validation
+        run: RUST_BACKTRACE=1 cargo test validate_jplde --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE hermite validation
+        run: RUST_BACKTRACE=1 cargo test validate_hermite_type13_ --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE Lagrange validation
+        env:
+          LAGRANGE_BSP: gmat-lagrange.bsp
+        run: RUST_BACKTRACE=1 cargo test validate_lagrange_type9_with_varying_segment_sizes --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE Modified Difference validation
+        run: RUST_BACKTRACE=1 cargo test validate_modified_diff_type --features validation --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      - name: Rust-SPICE PCK validation
+        run: RUST_BACKTRACE=1 cargo test validate_iau_rotation_to_parent --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --ignored
+
+      - name: Rust-SPICE BPC validation
+        run: |
+          RUST_BACKTRACE=1 cargo test validate_bpc_ --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+          RUST_BACKTRACE=1 cargo test de440s_translation_verif_venus2emb --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored --test-threads 1
+
+      # Now analyze the results and create pretty plots
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Validation analysis
+        run: |
+          cd anise/tests/test_analysis
+          pip install -r requirements.txt
+          python spk_validation_plots.py
+
+      - name: Save validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-artifacts
+          path: target/*.html
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: 8d1b30026a27810d7aa22ccc1f2e479895e6d593
+
+      - name: Setup ANISE tests
+        uses: ./.github/actions/setup-anise
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Generate coverage report
+        env:
+          LAGRANGE_BSP: gmat-lagrange.bsp
+          RUSTFLAGS: --cfg __ui_tests
+        run: |
+          cd anise # Prevent the workspace flag
+          cargo llvm-cov clean --workspace
+          cargo llvm-cov test --no-report -- --test-threads=1
+          cargo llvm-cov test --no-report --tests -- compile_fail
+          cargo llvm-cov test --no-report validate_gh_283_multi_barycenter_and_los -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_iau_rotation_to_parent -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_bpc_to_iau_rotations -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440s_no_aberration --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440s_aberration_lt --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_jplde_de440_type3_no_aberration --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_hermite_type13_from_gmat --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_lagrange_type9_with_varying_segment_sizes --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_modified_diff_type01 --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report validate_modified_diff_type21_ceres --features validation -- --nocapture --ignored
+          cargo llvm-cov test --no-report ut_embed --features embed_ephem
+          cargo llvm-cov report --lcov > ../lcov.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: lcov.txt
+
