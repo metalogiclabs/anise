@@ -1,0 +1,154 @@
+name: "#939 remaining exact-head Python qualification"
+
+on:
+  push:
+    branches: [qualification/939-final-python-20261224]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 729c86955ed8d72c1a36305adfcbcbd5d53d6034
+
+      - name: Download Data
+        if: steps.cache-data.outputs.cache-hit != 'true'
+        shell: bash
+        run: sh download_test_data.sh
+
+      - name: Setup Python on ${{ matrix.target }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+
+      - name: Resolve CentOS vault on runner
+        id: vault
+        shell: bash
+        run: |
+          ip=$(getent ahostsv4 vault.centos.org | awk 'NR == 1 {print $1}')
+          test -n "$ip"
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+
+      - name: Build wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --find-interpreter
+          manylinux: auto
+          docker-options: --add-host vault.centos.org:${{ steps.vault.outputs.ip }}
+          working-directory: anise-py
+          before-script-linux: |
+            # Source: https://github.com/sfackler/rust-openssl/issues/2036#issuecomment-1724324145
+            # If we're running on rhel centos, install needed packages.
+            if command -v yum &> /dev/null; then
+                echo "CENTOS"
+                yum update -y && yum install -y perl-core openssl openssl-devel pkgconfig libatomic
+
+                # If we're running on i686 we need to symlink libatomic
+                # in order to build openssl with -latomic flag.
+                if [[ ! -d "/usr/lib64" ]]; then
+                    ln -s /usr/lib/libatomic.so.1 /usr/lib/libatomic.so
+                fi
+            else
+                # If we're running on debian-based system.
+                echo "DEBIAN LIKE"
+                apt update -y && apt-get install -y libssl-dev openssl pkg-config
+            fi
+
+      - name: Upload wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-${{ matrix.target }}
+          path: anise-py/dist
+
+      - name: pytest
+        if: ${{ startsWith(matrix.target, 'x86_64') }}
+        shell: bash
+        run: |
+          set -e
+          pip debug --verbose
+          pip install --no-index --pre anise --find-links anise-py/dist --force-reinstall
+          pip install pytest numpy
+          pytest
+
+      - name: pytest
+        if: ${{ !startsWith(matrix.target, 'x86') && matrix.target != 'ppc64' }}
+        uses: uraimo/run-on-arch-action@v2
+        with:
+          arch: ${{ matrix.target }}
+          distro: ubuntu22.04
+          githubToken: ${{ github.token }}
+          install: |
+            apt-get update
+            apt-get install -y --no-install-recommends python3 python3-pip
+            pip3 install -U pip pytest
+          run: |
+            set -e
+            pip debug --verbose
+            pip install --no-index --pre anise --find-links anise-py/dist --force-reinstall
+            pip install pytest numpy
+            pytest
+
+      - name: Notebook Regression tests
+        if: ${{ startsWith(matrix.target, 'x86_64') }}
+        shell: bash
+        run: |
+          set -e
+          pip debug --verbose
+          pip install --no-index --pre anise --find-links anise-py/dist --force-reinstall
+          pip install -r anise-py/tests/reqs.txt
+          pytest
+          jupyter nbconvert --to notebook --execute anise-py/tutorials/*.ipynb --ExecutePreprocessor.kernel_name=python
+
+  macos:
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - runner: macos-latest
+            target: aarch64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 729c86955ed8d72c1a36305adfcbcbd5d53d6034
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+
+      - name: Download Data
+        if: steps.cache-data.outputs.cache-hit != 'true'
+        shell: bash
+        run: sh download_test_data.sh
+
+      - name: Build wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          args: --release --out dist --find-interpreter
+          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          working-directory: anise-py
+      - name: Upload wheels
+        uses: actions/upload-artifact@v5
+        with:
+          name: wheels-macos-${{ matrix.platform.target }}
+          path: anise-py/dist
+
+      - name: pytest
+        shell: bash
+        env:
+          RUST_BACKTRACE: 1
+        run: |
+          set -e
+          pip install --no-index --pre anise --find-links anise-py/dist --force-reinstall
+          pip install pytest numpy
+          pytest
+
