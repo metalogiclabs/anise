@@ -1,9 +1,10 @@
 //! IEEE DAF byte-order conversion. Character records and unused bytes are retained.
 //! See NAIF's DAF Required Reading, "DAF Organization".
 
-use super::{DAFError, FileRecord, FileRecordSnafu, RCRD_LEN};
-use crate::naif::Endian;
-use snafu::ResultExt;
+use anise::naif::{
+    Endian,
+    daf::{DAFError, FileRecord, RCRD_LEN},
+};
 use std::collections::HashSet;
 use zerocopy::FromBytes;
 
@@ -41,16 +42,20 @@ fn pointer(bytes: &[u8], offset: usize, endian: Endian, limit: usize) -> Result<
 
 /// Convert a DAF/SPK or DAF/PCK to the requested IEEE byte order.
 /// Only numerical words are swapped; character records and padding are preserved.
-pub fn convert_daf_endianness(bytes: &[u8], target: Endian) -> Result<Vec<u8>, DAFError> {
+pub(crate) fn convert_daf_endianness(bytes: &[u8], target: Endian) -> Result<Vec<u8>, DAFError> {
     let (record, _) = FileRecord::read_from_prefix(bytes).map_err(|_| DAFError::ByteOrder {
         reason: "truncated file record",
     })?;
-    let source = record
-        .byte_order()
-        .context(FileRecordSnafu { kind: "DAF" })?;
+    let source = record.byte_order().map_err(|source| DAFError::FileRecord {
+        kind: "DAF",
+        source,
+    })?;
     let kind = record
         .identification()
-        .context(FileRecordSnafu { kind: "DAF" })?;
+        .map_err(|source| DAFError::FileRecord {
+            kind: "DAF",
+            source,
+        })?;
     let nd = uint(bytes, 8, source)?;
     let ni = uint(bytes, 12, source)?;
     if !matches!((kind, nd, ni), ("SPK", 2, 6) | ("PCK", 2, 5)) {

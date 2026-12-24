@@ -319,9 +319,10 @@ fn test_multisummary_daf_gh420() {
 }
 
 #[test]
+#[ignore = "requires the Deep Impact BSP converted by anise-cli"]
 fn gh282_deep_impact_type8() {
     // SpiceyPy spkgeo(-140, et, "J2000", 1000093) on the BINGO little-endian conversion.
-    let almanac = Almanac::new("../data/di_finalenc_nav_v1_BE.bsp").unwrap();
+    let almanac = Almanac::new("../data/di_finalenc_nav_v1_LE.bsp").unwrap();
     let center = Frame::from_ephem_icrs(1000093);
     let reference = [
         (

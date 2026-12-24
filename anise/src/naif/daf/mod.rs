@@ -20,10 +20,8 @@ use snafu::prelude::*;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 pub const RCRD_LEN: usize = 1024;
-mod byte_order;
 #[allow(clippy::module_inception)]
 pub mod daf;
-pub use byte_order::convert_daf_endianness;
 pub(crate) mod data_types;
 pub mod mut_daf;
 pub use data_types::DataType as DafDataType;

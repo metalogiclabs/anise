@@ -119,7 +119,7 @@ A graphical interface to inspect your data files. Quickly check segment start/en
 
 ### ⚙️ [ANISE CLI](./anise-cli/)
 
-Command-line utilities for quick file inspection, downloading test data, and converting kernel formats.
+Command-line utilities for quick file inspection, downloading test data, and converting kernel formats. Use `anise-cli convert-daf input.bsp output.bsp little` (or `big`) to convert an IEEE SPK or binary PCK to the host byte order before loading it.
 
   * **Location**: [`./anise-cli`](./anise-cli/)
 

@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use anise::math::interpolation::InterpolationError;
+use anise::naif::Endian;
 use anise::naif::daf::datatypes::Type2ChebyshevSet;
 use anise::naif::daf::{DAF, DafDataType, NAIFDataSet};
 use anise::naif::pck::BPCSummaryRecord;
@@ -27,7 +28,9 @@ use anise::structure::{
 };
 
 mod args;
-use args::{Actions, CliArgs};
+mod byte_order;
+use args::{Actions, ByteOrder, CliArgs};
+use byte_order::convert_daf_endianness;
 
 const LOG_VAR: &str = "ANISE_LOG";
 
@@ -84,11 +87,10 @@ fn main() -> Result<(), CliErrors> {
         } => {
             let bytes = std::fs::read(input).context(FileNotFoundSnafu)?;
             let target = match endianness {
-                args::ByteOrder::Little => anise::naif::Endian::Little,
-                args::ByteOrder::Big => anise::naif::Endian::Big,
+                ByteOrder::Little => Endian::Little,
+                ByteOrder::Big => Endian::Big,
             };
-            let converted =
-                anise::naif::daf::convert_daf_endianness(&bytes, target).context(CliDAFSnafu)?;
+            let converted = convert_daf_endianness(&bytes, target).context(CliDAFSnafu)?;
             // Validate/convert before creating output; refuse overwriting the source
             // or any existing file even when the caller gives the same path twice.
             let mut file = std::fs::OpenOptions::new()

@@ -23,7 +23,9 @@ use super::NAIFRecord;
 #[snafu(visibility(pub(crate)))]
 #[non_exhaustive]
 pub enum FileRecordError {
-    #[snafu(display("issue: endian of file does not match the endian order of the machine"))]
+    #[snafu(display(
+        "issue: endian of file does not match the endian order of the machine; use anise-cli convert-daf"
+    ))]
     WrongEndian,
     #[snafu(display("endian flag or internal filename is not a valid UTF8 string: {source:?}"))]
     ParsingError {
@@ -134,7 +136,7 @@ impl FileRecord {
     }
 
     /// The byte order recorded in this file, independent of the current host.
-    pub(super) fn byte_order(&self) -> Result<Endian, FileRecordError> {
+    pub fn byte_order(&self) -> Result<Endian, FileRecordError> {
         let str_endianness = core::str::from_utf8(&self.endian_str).context(ParsingSnafu)?;
 
         let file_endian = if str_endianness == "LTL-IEEE" {

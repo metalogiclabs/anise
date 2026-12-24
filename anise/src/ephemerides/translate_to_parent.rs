@@ -100,12 +100,12 @@ impl Almanac {
                     .context(EphemInterpolationSnafu)?
             }
             DafDataType::Type8LagrangeEqualStep => {
-                let (data, start, step) = spk_data
-                    .decode_from_summary(summary, idx_in_spk, LagrangeSetType8::decode)
+                let data = spk_data
+                    .data_from_summary::<LagrangeSetType8>(summary, idx_in_spk)
                     .context(SPKSnafu {
                         action: "fetching data for interpolation",
                     })?;
-                data.interpolate(epoch_et_s, Some((start, step)), compute_velocity)
+                data.evaluate(epoch_et_s, summary, compute_velocity)
                     .context(EphemInterpolationSnafu)?
             }
             DafDataType::Type9LagrangeUnequalStep => {

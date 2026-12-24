@@ -97,9 +97,18 @@ jobs:
       - name: CLI DAF byte order
         run: |
           ./target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/gmat-big.bsp big
-          ./target/debug/anise-cli inspect /tmp/gmat-big.bsp
+          if ./target/debug/anise-cli inspect /tmp/gmat-big.bsp; then exit 1; fi
           ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp little
           cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+          ./target/debug/anise-cli inspect /tmp/gmat-little.bsp
+          ./target/debug/anise-cli convert-daf data/earth_latest_high_prec.bpc /tmp/earth-big.bpc big
+          ./target/debug/anise-cli convert-daf /tmp/earth-big.bpc /tmp/earth-little.bpc little
+          cmp data/earth_latest_high_prec.bpc /tmp/earth-little.bpc
+          if ./target/debug/anise-cli convert-daf /tmp/gmat-big.bsp /tmp/gmat-little.bsp big; then exit 1; fi
+          cmp data/gmat-hermite.bsp /tmp/gmat-little.bsp
+          ./target/debug/anise-cli convert-daf data/di_finalenc_nav_v1_BE.bsp data/di_finalenc_nav_v1_LE.bsp little
+          cargo test -p anise --test naif gh282_deep_impact_type8 -- --ignored
+          cargo test --release -p anise --test naif gh282_deep_impact_type8 -- --ignored
 
       - name: Rust-SPICE occultation validation
         run: cargo test validate_gh_283_multi_barycenter_and_los --release --workspace --exclude anise-gui --exclude anise-py -- --nocapture --include-ignored
