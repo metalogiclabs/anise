@@ -1,0 +1,29 @@
+name: DAF qualification
+on: push
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    env:
+      LAGRANGE_BSP: gmat-lagrange.bsp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+        id: fmt
+        continue-on-error: true
+      - run: sh download_test_data.sh
+      - run: cargo test -p anise --lib lagrange
+      - run: cargo test -p anise --test naif gh282
+      - run: cargo test -p anise --lib gh282
+      - run: cargo clippy -p anise -- -D warnings
+      - run: cargo build -p anise-cli
+      - run: |
+          target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/big.bsp big
+          target/debug/anise-cli convert-daf /tmp/big.bsp /tmp/little.bsp little
+          cmp data/gmat-hermite.bsp /tmp/little.bsp
+      - run: cargo test --release -p anise --test naif gh282
+      - run: test "${{ steps.fmt.outcome }}" = success
