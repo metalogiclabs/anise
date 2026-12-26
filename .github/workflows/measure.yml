@@ -1,0 +1,12 @@
+name: DAF allocation experiment
+on: push
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sh download_test_data.sh
+      - run: cargo run -p anise --bin measure -- data/gmat-hermite.bsp data/di_finalenc_nav_v1_BE.bsp data/earth_2025_250826_2125_predict.bpc data/de440.bsp

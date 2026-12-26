@@ -167,3 +167,96 @@ pub fn convert_daf_endianness(bytes: &[u8], target: Endian) -> Result<Vec<u8>, D
     }
     Ok(output)
 }
+
+// Fork experiment only. Discard the buffer on error. Requires physically ordered arrays.
+pub fn swap_ordered(bytes: &mut [u8], target: Endian) -> Result<(), DAFError> {
+    let (record, _) = FileRecord::read_from_prefix(bytes).map_err(|_| DAFError::ByteOrder {
+        reason: "truncated file record",
+    })?;
+    let source = record
+        .byte_order()
+        .context(FileRecordSnafu { kind: "DAF" })?;
+    let kind = record
+        .identification()
+        .context(FileRecordSnafu { kind: "DAF" })?;
+    let nd = uint(bytes, 8, source)?;
+    let ni = uint(bytes, 12, source)?;
+    if !matches!((kind, nd, ni), ("SPK", 2, 6) | ("PCK", 2, 5)) {
+        return Err(DAFError::ByteOrder {
+            reason: "unsupported summary dimensions",
+        });
+    }
+    let first = uint(bytes, 76, source)?;
+    let last = uint(bytes, 80, source)?;
+    let free = uint(bytes, 84, source)?;
+    let records = bytes.len() / RCRD_LEN;
+    if first < 2
+        || first >= records
+        || last < first
+        || last >= records
+        || free == 0
+        || free > bytes.len() / 8 + 1
+    {
+        return Err(DAFError::ByteOrder {
+            reason: "invalid file record pointers",
+        });
+    }
+
+    let summary_size = 8 * (nd + ni.div_ceil(2));
+    if source == target { return Ok(()); }
+    let mut current = first;
+    let mut previous = 0;
+    let mut floor = 0;
+    loop {
+        if current < first || current >= records {
+            return Err(DAFError::ByteOrder { reason: "bad chain" });
+        }
+        let start = (current - 1) * RCRD_LEN;
+        if start < floor { return Err(DAFError::ByteOrder { reason: "not ordered" }); }
+        floor = start + 2 * RCRD_LEN;
+        let next = pointer(bytes, start, source, records)?;
+        let prev = pointer(bytes, start + 8, source, records)?;
+        let count = pointer(bytes, start + 16, source, (RCRD_LEN - 24) / summary_size)?;
+        if prev != previous { return Err(DAFError::ByteOrder { reason: "bad link" }); }
+        for index in 0..count {
+            let ints = start + 24 + index * summary_size + 16;
+            let a = uint(bytes, ints + (ni - 2) * 4, source)?;
+            let z = uint(bytes, ints + (ni - 1) * 4, source)?;
+            if a == 0 || z < a || z >= free || (a-1)*8 < floor {
+                return Err(DAFError::ByteOrder { reason: "unordered data" });
+            }
+            floor = z*8;
+            for word in bytes[(a-1)*8..floor].chunks_exact_mut(8) { word.reverse(); }
+        }
+        for word in bytes[start..start + 24].as_chunks_mut::<8>().0 {
+            word.reverse();
+        }
+        for index in 0..count {
+            let descriptor = start + 24 + index * summary_size;
+            for word in bytes[descriptor..descriptor + 16].as_chunks_mut::<8>().0 {
+                word.reverse();
+            }
+            for word in bytes[descriptor + 16..descriptor + 16 + ni * 4]
+                .as_chunks_mut::<4>()
+                .0
+            {
+                word.reverse();
+            }
+        }
+
+        if next == 0 {
+            if current != last { return Err(DAFError::ByteOrder {reason:"wrong last"}); }
+            break;
+        }
+        previous = current;
+        current = next;
+    }
+    for offset in [8, 12, 76, 80, 84] {
+        bytes[offset..offset + 4].reverse();
+    }
+    bytes[88..96].copy_from_slice(match target {
+        Endian::Little => b"LTL-IEEE",
+        Endian::Big => b"BIG-IEEE",
+    });
+    Ok(())
+}
