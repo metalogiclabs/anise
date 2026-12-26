@@ -17,6 +17,24 @@ fn main() {
         let input = std::fs::read(&path).unwrap();
         let native = convert_daf_endianness(&input, Endian::Little).unwrap();
         let foreign = convert_daf_endianness(&input, Endian::Big).unwrap();
+        // Reorder complete descriptor/name pairs while leaving their data in place.
+        let mut reordered = native.clone();
+        let first = u32::from_le_bytes(native[76..80].try_into().unwrap()) as usize;
+        let start = (first - 1) * 1024;
+        let n = f64::from_le_bytes(native[start+16..start+24].try_into().unwrap());
+        if n >= 2.0 && path.ends_with(".bsp") {
+            for offset in [start+24,start+1024] {
+                for i in 0..40 { reordered.swap(offset+i,offset+i+40); }
+            }
+            let big = convert_daf_endianness(&reordered,Endian::Big).unwrap();
+            assert_eq!(convert_daf_endianness(&big,Endian::Little).unwrap(),reordered);
+            let parsed = DAF::<SPKSummaryRecord>::parse(bytes::Bytes::from(big.clone())).unwrap();
+            assert_eq!(&parsed.bytes[..],&reordered);
+            let mut buf = big;
+            let r=swap_ordered(&mut buf,Endian::Little);
+            println!("REORDER {path} native_parse=ok standard_roundtrip=ok ordered={r:?}");
+            assert!(r.is_err());
+        }
         for (src,dst,to) in [(&native,&foreign,Endian::Big),(&foreign,&native,Endian::Little)] {
             let mut buf=src.clone();
             N.store(0,Relaxed);
