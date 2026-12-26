@@ -1,0 +1,54 @@
+name: ANISE PR 939 verification
+on: push
+permissions:
+  contents: read
+env:
+  LAGRANGE_BSP: gmat-lagrange.bsp
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [dev, release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: |
+          curl -fsSL https://naif.jpl.nasa.gov/pub/naif/toolkit/C/PC_Linux_GCC_64bit/packages/cspice.tar.Z | uncompress | tar xf -
+          cp cspice/lib/cspice.a cspice/lib/libcspice.a
+          sh download_test_data.sh
+      - run: cargo test -p anise --profile ${{ matrix.profile }} --lib
+      - run: cargo test -p anise --profile ${{ matrix.profile }} --test naif
+      - if: matrix.profile == 'dev'
+        run: cargo clippy -p anise -- -D warnings
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sh download_test_data.sh
+      - run: cargo build --bin anise-cli
+      - run: |
+          target/debug/anise-cli convert-daf data/gmat-hermite.bsp /tmp/big.bsp big
+          target/debug/anise-cli inspect /tmp/big.bsp
+          target/debug/anise-cli convert-daf /tmp/big.bsp /tmp/little.bsp little
+          cmp data/gmat-hermite.bsp /tmp/little.bsp
+          target/debug/anise-cli convert-daf data/di_finalenc_nav_v1_BE.bsp /tmp/di.bsp little
+          pip install spiceypy
+          python - <<'PY'
+          import spiceypy as s, numpy as np
+          states=[]
+          for file in ['data/di_finalenc_nav_v1_BE.bsp','/tmp/di.bsp']:
+              s.furnsh(file)
+              states.append([s.spkgeo(-140,t,'J2000',1000093)[0] for t in [173686107.,173728849.,173771592.]])
+              s.kclear()
+          np.testing.assert_array_equal(*states)
+          print(states[0])
+          PY
